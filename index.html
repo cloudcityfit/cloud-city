@@ -15,8 +15,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Cloud City">
   <link rel="stylesheet" href="css/app.css">
+  <link rel="preload" as="image" href="img/clouds.svg">
+  <link rel="preload" as="image" href="img/cloudman-flex.png">
 </head>
 <body>
+  <!-- Opening animation (about 3 seconds, tap to skip). js/app.js removes it when it ends. -->
+  <div id="intro" aria-hidden="true">
+    <div class="intro-sky"></div>
+    <div class="intro-hero">
+      <div class="intro-ring"><div class="intro-man"><img src="img/cloudman-flex.png" alt=""></div></div>
+      <div class="intro-sparks"><i style="--a:-60deg"></i><i style="--a:-20deg"></i><i style="--a:25deg"></i><i style="--a:65deg"></i><i style="--a:200deg"></i><i style="--a:160deg"></i></div>
+      <div class="intro-title">CLOUD CITY</div>
+    </div>
+  </div>
   <main id="app"></main>
   <noscript>Cloud City needs JavaScript turned on.</noscript>
   <script type="module" src="js/app.js"></script>

@@ -24,6 +24,10 @@ export const store = {
   get program() { return read('program', null); },
   set program(v) { write('program', v); },
 
+  // Routines the user moved on from, newest first, so they can switch back.
+  get pastPrograms() { return read('pastPrograms', []); },
+  set pastPrograms(v) { write('pastPrograms', v); },
+
   get workouts() { return read('workouts', []); },
   addWorkout(w) {
     const all = this.workouts;

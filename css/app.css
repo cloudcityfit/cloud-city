@@ -202,3 +202,71 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 .ev-single { color: #b5b5b5; border-color: #444; background: #1a1a1a; }
 .evkey { margin-top: 10px; }
 .evkey .ev { min-width: 132px; text-align: center; }
+
+/* ---------- Opening animation ----------
+   Teal cloud sky scrolls right to left, a gold-ringed window pops open, the flexing cloud man bounces in,
+   sparkles pop when he flexes, then CLOUD CITY rises under him. About 3 s; a tap skips it. */
+#intro { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #000; display: grid; place-items: center;
+  animation: introOut .45s ease-in 2.6s forwards; }
+#intro.skip { animation: introOut .2s ease-in forwards; }
+#intro::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 44%, transparent 28%, rgba(0, 20, 24, .45) 100%); }
+.intro-sky { position: absolute; top: 0; bottom: 0; left: 0; width: calc(100vw + 100vh); will-change: transform;
+  background: #1b5f67 url(../img/clouds.svg) repeat-x 0 0 / auto 100%;
+  animation: skyIn .35s ease-out both, skyScroll 3.1s cubic-bezier(.3, .55, .45, 1) both; }
+.intro-hero { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+.intro-ring { position: relative; width: min(62vw, 290px); aspect-ratio: 1; border-radius: 50%; background: #000; overflow: hidden;
+  border: 4px solid var(--accent); box-shadow: 0 0 0 5px #efe1c3, 0 0 0 7px #b99b66, 0 14px 40px rgba(0, 0, 0, .55), 0 0 60px rgba(242, 193, 78, .35);
+  animation: ringIn .55s cubic-bezier(.34, 1.56, .64, 1) .3s both; }
+.intro-man { position: absolute; inset: 4%; animation: manIn .6s cubic-bezier(.34, 1.56, .64, 1) .6s both; }
+.intro-man img { width: 100%; height: 100%; object-fit: contain; display: block; animation: flexPump .45s ease-in-out 1.3s both; }
+.intro-sparks { position: absolute; left: 50%; top: min(31vw, 145px); width: 0; height: 0; }
+.intro-sparks i { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; background: var(--accent); opacity: 0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: spark .7s ease-out 1.35s both; }
+.intro-title { margin-top: 26px; padding: 8px 22px; border-radius: 999px; background: rgba(8, 38, 42, .88); border: 2px solid var(--accent);
+  color: var(--accent); font-size: 34px; font-weight: 900; letter-spacing: .1em; line-height: 1.1; white-space: nowrap;
+  text-shadow: 0 2px 0 #3a2a00; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); animation: titleIn .5s cubic-bezier(.2, .8, .3, 1) 1.1s both; }
+@keyframes introOut { to { opacity: 0; transform: scale(1.04); visibility: hidden; pointer-events: none; } }
+@keyframes skyIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes skyScroll { from { transform: translateX(0); } to { transform: translateX(-45vh); } }
+@keyframes ringIn { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes manIn { from { transform: translateY(45%) scale(.55); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes flexPump { 0%, 100% { transform: none; } 40% { transform: scale(1.09, .95); } 70% { transform: scale(.98, 1.03); } }
+@keyframes spark {
+  0% { opacity: 0; transform: rotate(var(--a)) translateY(-34vw) scale(0); }
+  35% { opacity: 1; transform: rotate(var(--a)) translateY(min(-40vw, -185px)) scale(1.1); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(min(-46vw, -215px)) scale(0); } }
+@keyframes titleIn { from { opacity: 0; transform: translateY(18px); letter-spacing: .35em; } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #intro { animation-delay: 1.4s; }
+  .intro-sky { animation: skyIn .3s ease-out both; }
+  .intro-ring, .intro-man, .intro-title { animation: skyIn .3s ease-out both; }
+  .intro-man img, .intro-sparks i { animation: none; }
+}
+
+/* Adding, removing and reordering exercises */
+.workout-tools { margin: -4px 0 10px; }
+.add-ex { margin-top: 12px; }
+.btn.dashed { background: none; border: 2px dashed #3a3a3a; color: var(--accent); }
+.keep-switch { margin-top: 12px; }
+.keep-switch .choice { flex: 1; min-height: 44px; }
+.pick-group { margin-top: 16px; font-size: 13px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.rlist { margin-top: 12px; }
+.rrow { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 10px 8px 4px; margin-top: 8px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--line); transition: transform .15s ease; position: relative; }
+.rrow:first-child { margin-top: 0; }
+.rlist.sorting .rrow { transition: transform .15s ease; }
+.rrow.dragging { transition: none; z-index: 2; border-color: var(--accent); box-shadow: 0 10px 24px rgba(0,0,0,.6); background: #262318; }
+.rname { font-weight: 700; }
+.grip { display: grid; place-content: center; gap: 4px; width: 40px; align-self: stretch; cursor: grab; touch-action: none; }
+.grip i { display: block; width: 18px; height: 3px; border-radius: 3px; background: #6a6a6a; }
+.rrow.dragging .grip i { background: var(--accent); }
+.rx { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--down); font-size: 16px; cursor: pointer; }
+
+/* Mascot art is drawn on pure black. "lighten" lets the black melt into whatever is behind it (no black square on gray cards). */
+.mascot, .hello img, .crew-duo img { mix-blend-mode: lighten; }
+.crew-duo { display: flex; justify-content: center; align-items: flex-end; margin: 4px auto 10px; isolation: auto; }
+.crew-duo img { width: 132px; height: auto; }
+.crew-duo img + img { margin-left: -26px; }
+.crew-duo .mirror { transform: scaleX(-1); }
