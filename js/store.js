@@ -1,0 +1,69 @@
+// Local-first storage. Everything saves on the phone first, so workouts never wait on the internet.
+// The cloud sync (sign-in + Cloud Crew) plugs in here later: every record carries an id and updatedAt.
+const PREFIX = 'cc:v1:';
+
+function read(key, fallback) {
+  try {
+    const raw = localStorage.getItem(PREFIX + key);
+    return raw == null ? fallback : JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key, value) {
+  localStorage.setItem(PREFIX + key, JSON.stringify(value));
+}
+
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+export const store = {
+  get profile() { return read('profile', null); },
+  set profile(v) { write('profile', { ...v, updatedAt: new Date().toISOString() }); },
+
+  get program() { return read('program', null); },
+  set program(v) { write('program', v); },
+
+  get workouts() { return read('workouts', []); },
+  addWorkout(w) {
+    const all = this.workouts;
+    all.push({ ...w, id: w.id || uid(), updatedAt: new Date().toISOString() });
+    write('workouts', all);
+  },
+  deleteWorkout(id) { write('workouts', this.workouts.filter((w) => w.id !== id)); },
+
+  get draft() { return read('draft', null); },
+  set draft(v) { if (v) write('draft', v); else localStorage.removeItem(PREFIX + 'draft'); },
+
+  get nextDay() { return read('nextDay', 0); },
+  set nextDay(v) { write('nextDay', v); },
+
+  get bodyweight() { return read('bodyweight', []); },
+  addBodyweight(lb) {
+    const all = this.bodyweight;
+    const today = new Date().toISOString().slice(0, 10);
+    const rest = all.filter((b) => b.date.slice(0, 10) !== today);
+    rest.push({ id: uid(), date: new Date().toISOString(), lb });
+    rest.sort((a, b) => a.date.localeCompare(b.date));
+    write('bodyweight', rest);
+  },
+
+  get installHintDismissed() { return read('installHintDismissed', false); },
+  set installHintDismissed(v) { write('installHintDismissed', v); },
+
+  exportAll() {
+    const out = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k.startsWith(PREFIX)) out[k.slice(PREFIX.length)] = JSON.parse(localStorage.getItem(k));
+    }
+    return { app: 'cloud-city', version: 1, exportedAt: new Date().toISOString(), data: out };
+  },
+  importAll(backup) {
+    if (!backup || backup.app !== 'cloud-city' || !backup.data) throw new Error('Not a Cloud City backup file');
+    for (const [k, v] of Object.entries(backup.data)) write(k, v);
+  },
+  resetAll() {
+    Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));
+  },
+};

@@ -1,0 +1,664 @@
+// Cloud City — app screens.
+import { store, uid } from './store.js';
+import { EX, EQUIPMENT, AVOID_AREAS, videoUrl } from './data/exercises.js';
+import { buildProgram, estimateMinutes, swapOptions, swapItem } from './engine/program.js';
+import { CARDS, REFS, EVIDENCE } from './data/science.js';
+import {
+  suggestion, lastEntry, history, trend, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
+  improvementThisWeek,
+} from './engine/progress.js';
+
+const app = document.getElementById('app');
+const FACE = 'img/cloud-face.png';
+
+// ---------- tiny DOM helper ----------
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
+
+function toast(msg) {
+  const t = h('div', { class: 'toast', role: 'status' }, msg);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+function fmtDate(iso, opts = { weekday: 'short', month: 'short', day: 'numeric' }) {
+  return new Date(iso).toLocaleDateString(undefined, opts);
+}
+
+// ---------- bottom sheet + cloud-face "why?" button ----------
+function sheet(...content) {
+  const close = () => bg.remove();
+  const bg = h('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) close(); } },
+    h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'grab' }), ...content,
+      h('button', { class: 'btn block', style: 'margin-top:20px', onclick: close }, 'Got it')));
+  document.body.append(bg);
+  return close;
+}
+
+function whyButton(keys, ctx, size = '') {
+  return h('button', {
+    class: 'why ' + size, 'aria-label': 'Why? See the science', title: 'Why? See the science',
+    onclick: (e) => { e.stopPropagation(); showWhy(keys, ctx); },
+  }, h('img', { src: FACE, alt: '' }));
+}
+
+// Small label showing how strong a study is (combined analysis, single study, ...).
+function evidencePill(r) {
+  const ev = EVIDENCE[r.type];
+  return h('span', { class: 'ev ev-' + r.type, title: ev.tip }, ev.label);
+}
+
+function evidenceKey() {
+  return h('div', { class: 'evkey' }, Object.entries(EVIDENCE).sort((a, b) => a[1].rank - b[1].rank).map(([t, ev]) =>
+    h('div', { class: 'row', style: 'align-items:flex-start;margin-top:8px' }, h('span', { class: 'ev ev-' + t }, ev.label), h('span', { class: 'small muted' }, ev.tip))));
+}
+
+// One study: label + plain-English finding, with the citation tucked under "Details".
+function refItem(r) {
+  const cite = h('div', { class: 'cite', hidden: true }, r.cite);
+  return h('div', { class: 'ref' }, evidencePill(r), h('div', { class: 'finding' }, r.finding),
+    h('div', { class: 'ref-links' },
+      h('button', { class: 'linkbtn', 'aria-expanded': 'false', onclick: (e) => { cite.hidden = !cite.hidden; e.currentTarget.setAttribute('aria-expanded', String(!cite.hidden)); e.currentTarget.textContent = cite.hidden ? 'Details ▾' : 'Hide details ▴'; } }, 'Details ▾'),
+      h('a', { href: r.url, target: '_blank', rel: 'noopener' }, 'Read the study ↗')),
+    cite);
+}
+
+function showWhy(keys, ctx) {
+  const cards = keys.map((k) => CARDS[k](ctx));
+  const refKeys = [...new Set(cards.flatMap((c) => c.refs))].sort((a, b) => EVIDENCE[REFS[a].type].rank - EVIDENCE[REFS[b].type].rank);
+  sheet(
+    h('div', { class: 'head' }, h('img', { src: FACE, alt: '' }), h('h2', {}, cards.length === 1 ? cards[0].title : 'The science behind this')),
+    cards.map((c) => h('div', { class: 'block' }, cards.length > 1 ? h('h3', { class: 'card-title' }, c.title) : null, c.paras.map((p) => h('p', {}, p)))),
+    refKeys.length ? h('div', { class: 'refs' }, h('h3', { class: 'refs-title' }, 'The Research - Dork stuff'),
+      refKeys.map((k) => refItem(REFS[k])),
+      h('button', { class: 'linkbtn small', style: 'margin-top:10px', onclick: (e) => { e.target.replaceWith(evidenceKey()); } }, 'What do the labels mean?')) : null,
+  );
+}
+
+function ctxFor(extra = {}) {
+  return { profile: store.profile, program: store.program, ...extra };
+}
+
+// ---------- layout ----------
+function topbar(title, back) {
+  return h('header', { class: 'topbar' },
+    back ? h('button', { class: 'back', 'aria-label': 'Back', onclick: () => (typeof back === 'string' ? go(back) : back === true ? window.history.back() : back()) }, h('span', { class: 'chev' }, '‹'), 'Back') : null,
+    title ? h('h2', { class: 'grow' }, title)
+      : h('div', { class: 'brand grow' }, h('img', { src: FACE, alt: '' }), 'CLOUD CITY'));
+}
+
+function tabbar(active) {
+  const tab = (id, ico, label) => h('a', { href: '#/' + id, class: active === id ? 'on' : '' }, h('span', { class: 'ico' }, ico), label);
+  return h('div', { class: 'tabbar' }, h('nav', {}, tab('today', '🏋️', 'Today'), tab('progress', '📈', 'Progress'), tab('crew', '☁️', 'Cloud Crew'), tab('me', '🙂', 'Me')));
+}
+
+let lastView = '';
+function mount(nodes, { tabs = null, view = location.hash } = {}) {
+  const y = window.scrollY;
+  app.replaceChildren(...[nodes].flat(Infinity).filter((n) => n != null && n !== false));
+  app.classList.toggle('no-tabs', !tabs);
+  document.querySelector('.tabbar')?.remove();
+  if (tabs) document.body.append(tabbar(tabs));
+  // Re-drawing the same screen (e.g. tapping a chip) keeps your place; a new screen starts at the top.
+  window.scrollTo(0, view === lastView ? y : 0);
+  lastView = view;
+}
+
+// ---------- router ----------
+function render() {
+  document.querySelectorAll('.sheet-bg').forEach((s) => s.remove());
+  const [, route, param] = (location.hash || '#/today').split('/');
+  if (!store.profile || !store.program) {
+    if (route !== 'setup') {
+      setupState = null;
+      window.history.replaceState({ setupStep: 0 }, '', '#/setup/0');
+    }
+    return renderSetup();
+  }
+  switch (route) {
+    case 'setup': return renderSetup();
+    case 'plan': return renderPlan(param === 'new');
+    case 'workout': return renderWorkout();
+    case 'done': return renderDone(param);
+    case 'progress': return param ? renderLift(param) : renderProgress();
+    case 'log': return renderLog(param);
+    case 'crew': return renderCrew();
+    case 'me': return renderMe();
+    default: return renderToday();
+  }
+}
+
+// ---------- setup ----------
+let setupState = null;
+const GOALS = [
+  { id: 'muscle', name: 'Build muscle, cloud up', sub: 'Get bigger and stronger' },
+  { id: 'health', name: 'Stay healthy', sub: 'Simple workouts to feel good and stay strong for life' },
+  { id: 'fatloss', name: 'Lose fat, keep muscle', sub: 'Lifting while you diet' },
+];
+
+// Each setup step is its own screen in the browser history (#/setup/0 ... #/setup/5),
+// so the Back button and the phone's own back gesture both go back exactly one step.
+function setupStepFromHash() {
+  const [, route, param] = location.hash.split('/');
+  return route === 'setup' ? Math.min(5, Math.max(0, Number(param) || 0)) : 0;
+}
+
+function renderSetup() {
+  if (!setupState) {
+    const saved = sessionStorage.getItem('cc:setup'); // survives a reload mid-setup
+    const p = store.profile;
+    setupState = saved && setupStepFromHash() > 0 ? JSON.parse(saved) : {
+      editing: !!p,
+      data: p ? { ...p } : { name: '', daysPerWeek: 3, minutes: 45, goal: null, avoid: [], equipment: [], dumbbellMax: '' },
+    };
+  }
+  const s = setupState, d = s.data;
+  s.step = setupStepFromHash();
+  sessionStorage.setItem('cc:setup', JSON.stringify(s));
+  const total = 6;
+  const next = () => {
+    sessionStorage.setItem('cc:setup', JSON.stringify(s));
+    window.history.pushState({ setupStep: s.step + 1 }, '', '#/setup/' + (s.step + 1));
+    renderSetup();
+  };
+  const back = () => {
+    if (s.step === 0) { if (s.editing) { setupState = null; go('#/me'); } return; }
+    // Normal case: the previous step is the previous history entry. After a reload it may not be, so step down in place.
+    if (window.history.state?.setupStep === s.step) window.history.back();
+    else { window.history.replaceState({ setupStep: s.step - 1 }, '', '#/setup/' + (s.step - 1)); renderSetup(); }
+  };
+  const steps = h('div', { class: 'steps' }, Array.from({ length: total }, (_, i) => h('span', { class: i <= s.step ? 'on' : '' })));
+  const head = (title, sub) => [topbar(null, s.step > 0 || s.editing ? back : null), steps, h('h1', {}, title), sub ? h('p', { class: 'muted', style: 'margin-top:6px' }, sub) : null];
+  const nextBtn = (enabled = true, label = 'Next') => h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' },
+    h('button', { class: 'btn primary block', disabled: !enabled, onclick: next }, label)));
+
+  let body;
+  if (s.step === 0) {
+    const input = h('input', { class: 'field', placeholder: 'Your first name', value: d.name, autocomplete: 'given-name', maxlength: 30,
+      oninput: (e) => { d.name = e.target.value; btn.disabled = !d.name.trim(); },
+      onkeydown: (e) => { if (e.key === 'Enter' && d.name.trim()) next(); } });
+    const btn = h('button', { class: 'btn primary block', disabled: !d.name.trim(), onclick: next }, s.editing ? 'Next' : "Let's go");
+    body = [
+      topbar(null, s.editing ? back : null),
+      h('img', { class: 'mascot', src: 'img/cloudman-flex.png', alt: 'Cloud City mascot flexing', style: 'max-width:62%;margin:8px auto 18px' }),
+      h('h1', { class: 'center' }, s.editing ? 'Change your setup' : 'Welcome to Cloud City'),
+      h('p', { class: 'muted center', style: 'margin:8px 0 22px' }, s.editing ? 'Changing your setup builds a fresh 8-week program. Your history stays.' : 'A few quick taps and your program is ready.'),
+      h('label', { class: 'small muted' }, "What's your name?"), h('div', { style: 'margin-top:8px' }, input),
+      h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, btn)),
+    ];
+  } else if (s.step === 1) {
+    body = [...head('How many days a week?', 'Pick what you can really stick to. Two days already brings real gains.'),
+      h('div', { class: 'choices cols-3', style: 'margin-top:20px' }, [1, 2, 3, 4, 5, 6].map((n) =>
+        h('button', { class: 'choice', 'aria-pressed': String(d.daysPerWeek === n), onclick: () => { d.daysPerWeek = n; renderSetup(); } }, `${n} day${n > 1 ? 's' : ''}`))),
+      nextBtn()];
+  } else if (s.step === 2) {
+    body = [...head('How long per workout?', 'Your program is built to fit this time, warm-up included.'),
+      h('div', { class: 'choices cols-3', style: 'margin-top:20px' }, [30, 45, 60, 75, 90].map((n) =>
+        h('button', { class: 'choice', 'aria-pressed': String(d.minutes === n), onclick: () => { d.minutes = n; renderSetup(); } }, `${n} min`))),
+      nextBtn()];
+  } else if (s.step === 3) {
+    body = [...head("What's your main goal?"),
+      h('div', { class: 'choices', style: 'margin-top:20px' }, GOALS.map((g) =>
+        h('button', { class: 'choice big', 'aria-pressed': String(d.goal === g.id), onclick: () => { d.goal = g.id; renderSetup(); } },
+          g.name, h('span', { class: 'sub' }, g.sub)))),
+      d.goal === 'fatloss' ? h('div', { class: 'card row', style: 'margin-top:14px' },
+        h('p', { class: 'small grow' }, 'Fat loss mostly comes from eating a little less. Lifting makes sure what you lose is fat, not strength.'),
+        whyButton(['fatloss'], ctxFor())) : null,
+      nextBtn(!!d.goal)];
+  } else if (s.step === 4) {
+    const toggle = (id) => { d.avoid = d.avoid.includes(id) ? d.avoid.filter((x) => x !== id) : [...d.avoid, id]; renderSetup(); };
+    body = [...head('Anything that hurts or you avoid?', 'Optional. Your program will skip exercises that load these areas hard.'),
+      h('div', { class: 'chips', style: 'margin-top:20px' }, AVOID_AREAS.map((a) =>
+        h('button', { class: 'chip', 'aria-pressed': String(d.avoid.includes(a.id)), onclick: () => toggle(a.id) }, a.name))),
+      h('p', { class: 'small muted', style: 'margin-top:16px' }, 'Real pain or an injury? Check with a doctor or physio before training through it.'),
+      nextBtn(true, d.avoid.length ? 'Next' : 'Pain is for the weak...proceed to getting JACKED')];
+  } else if (s.step === 5) {
+    const has = (id) => d.equipment.includes(id);
+    const toggle = (id) => { d.equipment = has(id) ? d.equipment.filter((x) => x !== id) : [...d.equipment, id]; renderSetup(); };
+    const preset = (ids) => { d.equipment = ids; renderSetup(); };
+    body = [...head('What equipment do you have?', 'Tap everything at your gym.'),
+      h('div', { class: 'card row', style: 'margin-top:18px' },
+        h('div', { class: 'grow' }, h('h3', {}, '📷 Scan my gym'), h('p', { class: 'small muted' }, 'Take a few photos (up to 10) and Cloud City fills this in for you.')),
+        h('button', { class: 'btn small', onclick: () => sheet(h('div', { class: 'head' }, h('img', { src: FACE, alt: '' }), h('h2', {}, 'Photo scan is coming')),
+          h('p', {}, "Photo scanning switches on when Cloud City connects to the cloud. For now, tap what you have; it only takes a few seconds.")) }, 'Scan')),
+      h('div', { class: 'row', style: 'margin:16px 0 10px;flex-wrap:wrap;gap:8px' },
+        h('button', { class: 'btn small', onclick: () => preset(EQUIPMENT.map((e) => e.id)) }, 'Full gym'),
+        h('button', { class: 'btn small', onclick: () => preset(['dumbbells', 'bench', 'inclineBench']) }, 'Dumbbells + bench'),
+        h('button', { class: 'btn small ghost', onclick: () => preset([]) }, 'Clear')),
+      h('div', { class: 'chips' }, EQUIPMENT.map((e) => h('button', { class: 'chip', 'aria-pressed': String(has(e.id)), onclick: () => toggle(e.id) }, e.name))),
+      has('dumbbells') ? h('div', { style: 'margin-top:18px' }, h('label', { class: 'small muted' }, 'Heaviest dumbbell (lb, optional)'),
+        h('input', { class: 'field', style: 'margin-top:8px', inputmode: 'numeric', placeholder: 'e.g. 50', value: d.dumbbellMax || '',
+          oninput: (e) => { d.dumbbellMax = e.target.value.replace(/\D/g, ''); } })) : null,
+      h('p', { class: 'small muted', style: 'margin-top:16px' }, 'No equipment at all? That works too: you get a bodyweight plan.'),
+      h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: finishSetup }, 'Build my program')))];
+  }
+  mount(body, { view: 'setup-' + s.step });
+}
+
+function finishSetup() {
+  const d = setupState.data;
+  const profile = { name: d.name.trim(), daysPerWeek: d.daysPerWeek, minutes: d.minutes, goal: d.goal, avoid: d.avoid, equipment: d.equipment, dumbbellMax: d.dumbbellMax ? Number(d.dumbbellMax) : null };
+  store.profile = profile;
+  store.program = buildProgram(profile);
+  store.nextDay = 0;
+  store.draft = null;
+  setupState.editing = true;
+  sessionStorage.setItem('cc:fromSetup', '1');
+  sessionStorage.setItem('cc:setup', JSON.stringify(setupState));
+  go('#/plan/new');
+}
+
+// ---------- plan overview ----------
+function renderPlan(isNew) {
+  const p = store.program, profile = store.profile;
+  const week = programWeek(p);
+  const goalName = GOALS.find((g) => g.id === p.goal)?.name;
+  mount([
+    topbar(isNew ? 'Your program' : 'My plan', isNew ? () => (sessionStorage.getItem('cc:fromSetup') ? window.history.back() : go('#/setup/5')) : '#/me'),
+    isNew ? h('p', { class: 'small muted', style: 'margin:-6px 0 14px' }, 'Want to change an answer? Tap Back. Your answers are kept.') : null,
+    isNew ? h('div', { class: 'hello', style: 'margin-bottom:16px' }, h('img', { src: 'img/cloudman-stand.png', alt: '' }),
+      h('div', {}, h('h2', {}, `Ready, ${profile.name}!`), h('p', { class: 'muted small' }, 'Built from your answers and today\'s best research. Tap a cloud to see why.'))) : null,
+    h('div', { class: 'card stack' },
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Plan'), h('b', {}, `${p.daysPerWeek} day${p.daysPerWeek > 1 ? 's' : ''} a week · ${p.split}`)), whyButton(['split'], ctxFor())),
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Each workout'), h('b', {}, `About ${p.minutes} minutes`)), whyButton(['time'], ctxFor())),
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Goal'), h('b', {}, goalName)), whyButton(['goal'], ctxFor())),
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Program length'), h('b', {}, isNew ? '8 weeks' : `Week ${week} of 8`)), whyButton(['programLength'], ctxFor()))),
+    p.days.map((d) => h('div', { class: 'card' },
+      h('div', { class: 'row between' }, h('h3', {}, `${d.name} · ${d.focus}`), h('span', { class: 'small muted' }, `~${estimateMinutes(d)} min`)),
+      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))))),
+    isNew ? h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => { sessionStorage.removeItem('cc:fromSetup'); sessionStorage.removeItem('cc:setup'); setupState = null; go('#/today'); } }, "Let's lift"))) : null,
+  ], { tabs: isNew ? null : 'me' });
+}
+
+// ---------- today ----------
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+
+function installCard() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone || store.installHintDismissed) return null;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const dismiss = () => { store.installHintDismissed = true; render(); };
+  return h('div', { class: 'card' },
+    h('div', { class: 'row between' }, h('h3', {}, '📲 Put Cloud City on your home screen'), h('button', { class: 'linkbtn', onclick: dismiss, 'aria-label': 'Dismiss' }, '✕')),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, ios
+      ? 'In Safari, tap the Share button (square with an arrow), then "Add to Home Screen".'
+      : 'Open your browser menu (⋮) and tap "Install app" or "Add to Home screen".'),
+    deferredInstall ? h('button', { class: 'btn small primary', style: 'margin-top:10px', onclick: async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; dismiss(); } }, 'Install') : null);
+}
+
+function renderToday() {
+  const profile = store.profile, program = store.program, workouts = store.workouts, draft = store.draft;
+  const wk = weekly(workouts, program.daysPerWeek);
+  const nextIdx = store.nextDay % program.days.length;
+  const day = program.days[nextIdx];
+  const week = programWeek(program);
+
+  // New-program offer: after 8 weeks, or when main lifts stall for ~3 weeks.
+  const mains = [...new Set(program.days.map((d) => d.items[0]?.exId).filter(Boolean))];
+  const stalled = mains.filter((id) => isStalled(id, workouts));
+  const snoozed = program.offerSnoozedUntilWeek && week < program.offerSnoozedUntilWeek;
+  let offer = null;
+  if (!snoozed && (week > 8 || stalled.length)) {
+    offer = h('div', { class: 'card stack' },
+      h('div', { class: 'row between' }, h('h3', {}, week > 8 ? `You finished 8 weeks! 🎉` : 'A lift has stopped moving'), whyButton(['programLength'], ctxFor())),
+      h('p', { class: 'small muted' }, week > 8 ? 'Want a fresh program? Your history and bests stay.'
+        : `${stalled.map((id) => EX[id].name).join(', ')} hasn't improved in about 3 weeks. Try 🔁 Swap on it, or start a fresh program.`),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small primary', onclick: () => { if (confirm('Start a fresh program? Your history stays.')) { store.program = buildProgram(profile); store.nextDay = 0; store.draft = null; go('#/plan/new'); } } }, 'New program'),
+        h('button', { class: 'btn small', onclick: () => { store.program = { ...program, offerSnoozedUntilWeek: week + (week > 8 ? 4 : 3) }; render(); } }, 'Keep going')));
+  }
+
+  const otherDays = () => sheet(h('h2', {}, 'Pick a day'), h('p', { class: 'small muted', style: 'margin:6px 0 4px' }, 'The rotation continues from whichever day you do.'),
+    program.days.map((d, i) => h('button', { class: 'opt', onclick: () => { startWorkout(i); } }, `${d.name} · ${d.focus}`, h('div', { class: 'small muted' }, d.items.map((it) => EX[it.exId].name).join(', ')))));
+
+  mount([
+    topbar(),
+    h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.png', alt: '' }),
+      h('div', {}, h('h1', {}, `Hey ${profile.name}`), h('p', { class: 'muted' }, wk.thisWeek >= wk.planned ? 'Week done. Nice work! ☁️' : 'Ready to get stronger?'))),
+    h('div', { class: 'card', style: 'margin-top:16px' },
+      h('div', { class: 'row between' },
+        h('div', {}, h('div', { class: 'small muted' }, 'This week'), h('div', { class: 'row', style: 'margin-top:6px' },
+          h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))),
+          h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
+        h('div', { class: 'row' }, h('div', { class: 'center' }, h('div', { style: 'font-size:22px;font-weight:800' }, `🔥 ${wk.streak}`), h('div', { class: 'tiny muted' }, `week streak`)), whyButton(['streak'], ctxFor(), 'sm')))),
+    offer,
+    h('div', { class: 'section-title' }, draft ? 'In progress' : 'Next up'),
+    h('div', { class: 'card' },
+      h('div', { class: 'row between' }, h('h2', {}, `${(draft ? program.days[draft.dayIdx] : day).name} · ${(draft ? program.days[draft.dayIdx] : day).focus}`),
+        h('span', { class: 'small muted' }, `~${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min`)),
+      h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))),
+      h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
+      draft ? null : h('div', { class: 'center' }, h('button', { class: 'linkbtn', onclick: otherDays }, 'Do a different day'))),
+    h('div', { class: 'center', style: 'margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => go('#/plan') }, `See my whole plan · week ${Math.min(week, 8)} of 8`)),
+    installCard(),
+  ], { tabs: 'today' });
+}
+
+function startWorkout(dayIdx) {
+  const day = store.program.days[dayIdx];
+  store.draft = {
+    dayIdx, startedAt: new Date().toISOString(),
+    items: day.items.map((it) => ({ ...it, weight: '', reps: Array(it.sets).fill('') })),
+  };
+  go('#/workout');
+}
+
+// ---------- workout logging ----------
+function renderWorkout() {
+  const draft = store.draft;
+  if (!draft) return go('#/today');
+  const program = store.program, profile = store.profile, workouts = store.workouts;
+  const day = program.days[draft.dayIdx];
+  const save = () => { store.draft = draft; };
+
+  const card = (it, idx) => {
+    const ex = EX[it.exId];
+    const sug = suggestion(it, workouts, profile);
+    const last = lastEntry(it.exId, workouts);
+    const lastReps = last ? last.reps : [];
+    const weightPh = sug.weight != null ? fmtW(sug.weight) : last && last.weight ? fmtW(last.weight) : ex.load === 'bw' ? '0' : 'lb';
+    const hintCls = sug.kind === 'up' || sug.kind === 'bw-up' ? 'hint up' : sug.kind === 'down' ? 'hint down' : 'hint';
+    const el = h('div', { class: 'ex', id: 'ex-' + idx });
+    const markDone = () => el.classList.toggle('done', it.reps.some((r) => r !== ''));
+
+    const repInputs = it.reps.map((r, si) => h('div', { class: 'cell' }, h('label', {}, `Set ${si + 1}`),
+      h('input', { inputmode: 'numeric', pattern: '[0-9]*', 'aria-label': `${ex.name} set ${si + 1} reps`, value: r,
+        placeholder: lastReps[si] ? String(lastReps[si]) : '', maxlength: 3,
+        oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, ''); it.reps[si] = e.target.value; save(); markDone(); } })));
+    const weightInput = h('input', { inputmode: 'decimal', 'aria-label': `${ex.name} weight`, value: it.weight, placeholder: weightPh, maxlength: 5,
+      oninput: (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, ''); it.weight = e.target.value; e.target.classList.remove('error'); save(); } });
+
+    el.append(...[
+      h('div', { class: 'row between' }, h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
+        h('div', { class: 'ex-target' }, `${it.sets} sets · ${it.repLow}–${it.repHigh} reps`)),
+        whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
+      last ? h('div', { class: 'hint' }, `Last time: ${last.weight ? fmtW(last.weight) + ' lb × ' : ''}${last.reps.filter(Boolean).join(', ')}${last.weight ? '' : ' reps'}`) : null,
+      h('div', { class: hintCls }, sug.text),
+      h('div', { class: 'log' }, repInputs, h('div', { class: 'sep' }),
+        h('div', { class: 'cell weight' }, h('label', {}, ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb'), weightInput)),
+      h('div', { class: 'ex-actions' },
+        h('a', { class: 'btn small', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to'),
+        h('button', { class: 'btn small', onclick: () => openSwap(idx) }, '🔁 Swap'))].flat(Infinity).filter(Boolean));
+    markDone();
+    return el;
+  };
+
+  const openSwap = (idx) => {
+    const it = draft.items[idx];
+    const opts = swapOptions(it, profile, draft.items);
+    let close;
+    const choose = (exId, keep) => {
+      const swapped = swapItem(it, exId, program.goal);
+      draft.items[idx] = { ...swapped, weight: '', reps: Array(swapped.sets).fill('') };
+      if (keep) {
+        const prog = store.program;
+        const pi = prog.days[draft.dayIdx].items.findIndex((x) => x.exId === it.exId);
+        if (pi >= 0) { prog.days[draft.dayIdx].items[pi] = swapItem(prog.days[draft.dayIdx].items[pi], exId, prog.goal); store.program = prog; }
+      }
+      save(); close(); renderWorkout();
+    };
+    if (!opts.length) {
+      close = sheet(h('h2', {}, 'No swaps available'), h('p', { class: 'muted', style: 'margin-top:8px' }, 'Nothing else in your equipment list trains the same muscles. Add equipment under Me → Change setup.'));
+      return;
+    }
+    let keep = false;
+    const keepToggle = h('div', { class: 'row', style: 'margin-top:14px' },
+      h('button', { class: 'choice', 'aria-pressed': 'true', style: 'flex:1;min-height:44px', onclick: (e) => { keep = false; e.target.setAttribute('aria-pressed', 'true'); e.target.nextSibling.setAttribute('aria-pressed', 'false'); } }, 'Just today'),
+      h('button', { class: 'choice', 'aria-pressed': 'false', style: 'flex:1;min-height:44px', onclick: (e) => { keep = true; e.target.setAttribute('aria-pressed', 'true'); e.target.previousSibling.setAttribute('aria-pressed', 'false'); } }, 'Keep in my plan'));
+    close = sheet(h('h2', {}, `Swap ${EX[it.exId].name}`), h('p', { class: 'small muted', style: 'margin-top:6px' }, 'These train the same muscles with your equipment.'),
+      keepToggle,
+      opts.map((ex) => h('button', { class: 'opt', onclick: () => choose(ex.id, keep) }, ex.name,
+        lastEntry(ex.id, workouts) ? h('div', { class: 'small muted' }, `Last: ${fmtSet(bestSet(lastEntry(ex.id, workouts)))}`) : null)));
+  };
+
+  const finish = () => {
+    const entries = [];
+    let missing = null;
+    draft.items.forEach((it, idx) => {
+      const reps = it.reps.map((r) => (r === '' ? 0 : Number(r)));
+      if (!reps.some((r) => r > 0)) return;
+      const ex = EX[it.exId];
+      let weight = it.weight === '' ? null : Number(it.weight);
+      if (weight == null) { if (ex.load === 'bw') weight = 0; else if (!missing) missing = idx; }
+      entries.push({ exId: it.exId, slot: it.slot, weight, reps, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh });
+    });
+    if (missing != null) {
+      const el = document.querySelector(`#ex-${missing} .weight input`);
+      el.classList.add('error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus();
+      toast(`Add the weight for ${EX[draft.items[missing].exId].name}`);
+      return;
+    }
+    if (!entries.length) {
+      if (confirm('Nothing logged yet. Throw this workout away?')) { store.draft = null; go('#/today'); }
+      return;
+    }
+    const before = store.workouts;
+    const workout = { id: uid(), date: new Date().toISOString(), startedAt: draft.startedAt, dayIdx: draft.dayIdx, dayName: `${day.name} · ${day.focus}`, entries };
+    store.addWorkout(workout);
+    store.nextDay = (draft.dayIdx + 1) % program.days.length;
+    store.draft = null;
+    sessionStorage.setItem('cc:lastBests', JSON.stringify(newBests(workout, before)));
+    go('#/done/' + workout.id);
+  };
+
+  mount([
+    h('header', { class: 'topbar' },
+      h('button', { class: 'back', 'aria-label': 'Back', onclick: () => go('#/today') }, h('span', { class: 'chev' }, '‹'), 'Back'),
+      h('div', { class: 'grow' }, h('h2', {}, `${day.name} · ${day.focus}`), h('div', { class: 'small muted' }, 'Type your reps for each set, then the weight')),
+      h('button', { class: 'btn small ghost danger', onclick: () => { if (confirm('Discard this workout? Nothing will be saved.')) { store.draft = null; go('#/today'); } } }, 'Discard')),
+    draft.items.map(card),
+    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: finish }, 'Finish workout'))),
+  ]);
+}
+
+// ---------- workout finished ----------
+function renderDone(id) {
+  const workouts = store.workouts, program = store.program, profile = store.profile;
+  const w = workouts.find((x) => x.id === id);
+  if (!w) return go('#/today');
+  const bests = JSON.parse(sessionStorage.getItem('cc:lastBests') || '[]').filter((b) => b.prev); // first-ever numbers are not "new bests"
+  const wk = weekly(workouts, program.daysPerWeek);
+  mount([
+    h('img', { class: 'mascot', src: 'img/cloudman-flex.png', alt: 'Cloud man flexing', style: 'max-width:64%;margin:12px auto 8px' }),
+    h('h1', { class: 'center' }, `Nice work, ${profile.name}!`),
+    h('p', { class: 'center muted', style: 'margin-top:6px' }, `${w.dayName} saved.`),
+    h('div', { class: 'card', style: 'margin-top:18px' },
+      h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
+      wk.thisWeek >= wk.planned ? h('p', { class: 'small', style: 'margin-top:8px;color:var(--up)' }, `Week complete! 🔥 ${wk.streak}-week streak`) : null),
+    bests.length ? h('div', { class: 'card' }, h('h3', {}, '🏆 New bests'),
+      h('ul', { class: 'exlist' }, bests.map((b) => h('li', {}, h('span', {}, EX[b.exId].name), h('span', { class: 'sets', style: 'color:var(--up)' }, fmtSet(b.best)))))) : null,
+    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => go('#/today') }, 'Done'))),
+  ]);
+}
+
+// ---------- progress ----------
+function lineChart(points, { unit = 'lb' } = {}) {
+  const W = 340, H = 170, padL = 36, padR = 12, padT = 14, padB = 26;
+  const ys = points.map((p) => p.y);
+  let min = Math.min(...ys), max = Math.max(...ys);
+  if (min === max) { min -= 5; max += 5; }
+  const x = (i) => padL + (points.length === 1 ? (W - padL - padR) / 2 : (i * (W - padL - padR)) / (points.length - 1));
+  const y = (v) => padT + (1 - (v - min) / (max - min)) * (H - padT - padB);
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `Chart of ${points.length} sessions` });
+  [min, max].forEach((v) => {
+    svg.append(s('line', { x1: padL, x2: W - padR, y1: y(v), y2: y(v), stroke: '#2a2a2a' }));
+    const t = s('text', { x: padL - 6, y: y(v) + 4, 'text-anchor': 'end', fill: '#8a8a8a', 'font-size': 11 }); t.textContent = fmtW(Math.round(v)); svg.append(t);
+  });
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.y)}`).join(' ');
+  svg.append(s('path', { d, fill: 'none', stroke: '#f2c14e', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  points.forEach((p, i) => svg.append(s('circle', { cx: x(i), cy: y(p.y), r: i === points.length - 1 ? 5 : 3.5, fill: i === points.length - 1 ? '#f2c14e' : '#000', stroke: '#f2c14e', 'stroke-width': 2 })));
+  const lbl = (i, anchor) => { const t = s('text', { x: x(i), y: H - 6, 'text-anchor': anchor, fill: '#8a8a8a', 'font-size': 11 }); t.textContent = fmtDate(points[i].date, { month: 'short', day: 'numeric' }); svg.append(t); };
+  lbl(0, points.length === 1 ? 'middle' : 'start');
+  if (points.length > 1) lbl(points.length - 1, 'end');
+  const u = s('text', { x: 4, y: padT - 2, fill: '#5e5e5e', 'font-size': 10 }); u.textContent = unit; svg.append(u);
+  return svg;
+}
+
+function arrowEl(t) {
+  const cls = t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'flat';
+  return h('span', { class: 'arrow ' + cls, 'aria-label': t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'no change' }, t.arrow);
+}
+
+function renderProgress() {
+  const workouts = store.workouts;
+  const bw = store.bodyweight;
+  const lastSeen = {};
+  for (const w of workouts) for (const e of w.entries) if (!lastSeen[e.exId] || w.date > lastSeen[e.exId]) lastSeen[e.exId] = w.date;
+  const lifts = Object.keys(lastSeen).sort((a, b) => lastSeen[b].localeCompare(lastSeen[a]));
+  const bwInput = h('input', { class: 'field', inputmode: 'decimal', placeholder: bw.length ? `Last: ${fmtW(bw[bw.length - 1].lb)}` : 'e.g. 180', style: 'flex:1' });
+
+  mount([
+    topbar('Progress'),
+    lifts.length ? h('div', { class: 'card' }, lifts.map((id) => {
+      const hist = history(id, workouts);
+      const t = trend(id, workouts);
+      const latest = hist[hist.length - 1]?.best, prev = hist[hist.length - 2]?.best;
+      return h('div', { class: 'lift', onclick: () => go('#/progress/' + id) }, arrowEl(t),
+        h('div', { class: 'grow' }, h('b', {}, EX[id].name),
+          h('div', { class: 'small muted' }, `Best set: ${fmtSet(latest)}${t.dir > 0 && prev ? `, up from ${fmtSet(prev)}` : t.dir < 0 && prev ? `, was ${fmtSet(prev)}` : ''}`)),
+        h('span', { class: 'muted' }, '›'));
+    })) : h('div', { class: 'card center stack' }, h('img', { class: 'mascot sm', src: 'img/cloudman-stand.png', alt: '' }), h('p', { class: 'muted' }, 'Finish your first workout and your lifts show up here.')),
+
+    h('div', { class: 'section-title' }, 'Bodyweight (optional)'),
+    h('div', { class: 'card' },
+      h('div', { class: 'row' }, bwInput, h('button', { class: 'btn', onclick: () => {
+        const v = Number(bwInput.value);
+        if (!v || v < 50 || v > 700) return toast('Enter your weight in lb');
+        store.addBodyweight(v); toast('Saved'); render();
+      } }, 'Save')),
+      bw.length >= 2 ? lineChart(bw.map((b) => ({ date: b.date, y: b.lb }))) : bw.length === 1 ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `${fmtW(bw[0].lb)} lb on ${fmtDate(bw[0].date)}. Log again to see a chart.`) : null),
+
+    workouts.length ? [h('div', { class: 'section-title' }, 'Workout history'),
+      h('div', { class: 'card' }, [...workouts].reverse().map((w) => h('div', { class: 'lift', onclick: () => go('#/log/' + w.id) },
+        h('div', { class: 'grow' }, h('b', {}, fmtDate(w.date)), h('div', { class: 'small muted' }, `${w.dayName} · ${w.entries.length} exercises`)),
+        h('span', { class: 'muted' }, '›'))))] : null,
+  ], { tabs: 'progress' });
+}
+
+function renderLift(exId) {
+  const ex = EX[exId];
+  if (!ex) return go('#/progress');
+  const workouts = store.workouts;
+  const hist = history(exId, workouts);
+  const best = allTimeBest(exId, workouts);
+  const entries = workouts.flatMap((w) => w.entries.filter((e) => e.exId === exId).map((e) => ({ ...e, date: w.date }))).reverse();
+  const bw = ex.load === 'bw' && hist.every((x) => !x.best.weight);
+  mount([
+    topbar(ex.name, '#/progress'),
+    h('div', { class: 'card' },
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'All-time best set'), h('h2', {}, fmtSet(best))), arrowEl(trend(exId, workouts))),
+      hist.length ? lineChart(hist.map((x) => ({ date: x.date, y: bw ? x.best.reps : x.best.weight })), { unit: bw ? 'reps' : 'lb' }) : null,
+      h('p', { class: 'tiny muted', style: 'margin-top:8px' }, bw ? 'Reps on your best set each session.' : 'Weight on your best set each session.')),
+    h('div', { class: 'section-title' }, 'Every session'),
+    h('div', { class: 'card' }, entries.map((e) => h('div', { class: 'histrow' }, h('span', {}, fmtDate(e.date)),
+      h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
+    h('div', { style: 'margin-top:14px' }, h('a', { class: 'btn block', href: videoUrl(exId), target: '_blank', rel: 'noopener' }, '▶ How-to video')),
+  ], { tabs: 'progress' });
+}
+
+function renderLog(id) {
+  const w = store.workouts.find((x) => x.id === id);
+  if (!w) return go('#/progress');
+  mount([
+    topbar(fmtDate(w.date, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }), '#/progress'),
+    h('p', { class: 'muted', style: 'margin:-8px 0 14px' }, w.dayName),
+    h('div', { class: 'card' }, w.entries.map((e) => h('div', { class: 'histrow' }, h('b', {}, EX[e.exId]?.name || e.exId),
+      h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
+    h('div', { class: 'center', style: 'margin-top:14px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
+      if (confirm('Delete this workout from your history? This cannot be undone.')) { store.deleteWorkout(id); go('#/progress'); }
+    } }, 'Delete this workout')),
+  ], { tabs: 'progress' });
+}
+
+// ---------- Cloud Crew (placeholder until the cloud is connected) ----------
+function renderCrew() {
+  const workouts = store.workouts, program = store.program, profile = store.profile;
+  const wk = weekly(workouts, program.daysPerWeek);
+  const imp = improvementThisWeek(workouts);
+  mount([
+    topbar('Cloud Crew'),
+    h('div', { class: 'card center stack' },
+      h('img', { class: 'mascot sm', src: 'img/cloudman-flex.png', alt: '' }),
+      h('h2', {}, 'Your crew is almost here'),
+      h('p', { class: 'muted small' }, "Once Cloud City connects to the cloud, everyone in your crew shows up here: the last 2 weeks of each person's workouts, 💪 cheers, and a weekly board for workouts done and most improved. It resets every Monday.")),
+    h('div', { class: 'section-title' }, 'Your week so far'),
+    h('div', { class: 'card' }, h('ul', { class: 'exlist' },
+      h('li', {}, h('span', {}, `${profile.name}: workouts`), h('b', {}, `${wk.thisWeek} of ${wk.planned}`)),
+      h('li', {}, h('span', {}, 'Most improved'), h('b', {}, imp == null ? '–' : `${imp >= 0 ? '+' : ''}${imp.toFixed(1)}%`)),
+      h('li', {}, h('span', {}, 'Week streak'), h('b', {}, `🔥 ${wk.streak}`)))),
+  ], { tabs: 'crew' });
+}
+
+// ---------- Me ----------
+function renderMe() {
+  const p = store.profile;
+  const goalName = GOALS.find((g) => g.id === p.goal)?.name;
+  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onchange: async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!confirm('Restore this backup? It replaces what is on this phone now.')) return;
+      store.importAll(data); toast('Backup restored'); render();
+    } catch (err) { toast('That file is not a Cloud City backup'); }
+  } });
+  mount([
+    topbar('Me'),
+    h('div', { class: 'card' },
+      h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.png', alt: '', style: 'width:64px' }), h('div', {}, h('h2', {}, p.name), h('p', { class: 'small muted' }, goalName))),
+      h('ul', { class: 'exlist', style: 'margin-top:12px' },
+        h('li', {}, h('span', {}, 'Days a week'), h('b', {}, p.daysPerWeek)),
+        h('li', {}, h('span', {}, 'Minutes per workout'), h('b', {}, p.minutes)),
+        h('li', {}, h('span', {}, 'Avoiding'), h('b', {}, p.avoid.length ? p.avoid.map((a) => AVOID_AREAS.find((x) => x.id === a)?.name).join(', ') : 'Nothing')),
+        h('li', {}, h('span', {}, 'Equipment'), h('b', {}, `${p.equipment.length} items`))),
+      h('div', { class: 'row', style: 'margin-top:12px' },
+        h('button', { class: 'btn small grow', onclick: () => go('#/plan') }, 'My plan'),
+        h('button', { class: 'btn small grow', onclick: () => { setupState = null; go('#/setup'); } }, 'Change setup'))),
+    h('div', { class: 'section-title' }, 'Your data'),
+    h('div', { class: 'card stack' },
+      h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud backup and Cloud Crew turn on when the cloud is connected. Until then, a backup file keeps your history safe.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small grow', onclick: () => {
+          const blob = new Blob([JSON.stringify(store.exportAll(), null, 2)], { type: 'application/json' });
+          const a = h('a', { href: URL.createObjectURL(blob), download: `cloud-city-backup-${new Date().toISOString().slice(0, 10)}.json` });
+          document.body.append(a); a.click(); a.remove();
+        } }, 'Save backup'),
+        h('button', { class: 'btn small grow', onclick: () => fileInput.click() }, 'Restore backup'), fileInput)),
+    h('div', { class: 'section-title' }, 'The science'),
+    h('div', { class: 'card' }, h('p', { class: 'small muted' }, 'Every suggestion in Cloud City comes from these studies. Tap any cloud face to see why.'),
+      evidenceKey(),
+      Object.values(REFS).sort((a, b) => EVIDENCE[a.type].rank - EVIDENCE[b.type].rank).map(refItem)),
+    h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
+      if (confirm('Erase everything on this phone and start over?') && confirm('Really erase all workouts and history? This cannot be undone.')) { store.resetAll(); setupState = null; go('#/setup'); }
+    } }, 'Erase everything and start over')),
+    h('p', { class: 'center tiny muted', style: 'margin-top:8px' }, 'Cloud City v1.0 · made for the crew'),
+  ], { tabs: 'me' });
+}
+
+// ---------- boot ----------
+window.addEventListener('hashchange', render);
+render();
+
+// Offline support. Skipped on this PC's test server so edits show up right away.
+const isDev = ['localhost', '127.0.0.1'].includes(location.hostname);
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  if (isDev) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
+  else navigator.serviceWorker.register('sw.js').catch(() => {});
+}

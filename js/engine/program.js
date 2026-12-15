@@ -1,0 +1,188 @@
+// Cloud City program builder: fixed, research-based rules (no AI).
+// Input: profile { daysPerWeek, minutes, goal, avoid[], equipment[] }
+// Output: program { createdAt, goal, minutes, days: [{ name, focus, items: [{ exId, slot, sets, repLow, repHigh, role }] }] }
+import { EX, SLOTS } from '../data/exercises.js';
+
+// Day templates: slots in priority order. Lower-priority slots are dropped first when time is short.
+// 'HINGE_MAIN' becomes a deadlift for the strength goal and a Romanian deadlift otherwise.
+const DAY = {
+  fullA: { focus: 'Full body', slots: ['squat', 'hpush', 'vpull', 'hinge', 'lateral', 'biceps', 'triceps', 'calves', 'core'] },
+  fullB: { focus: 'Full body', slots: ['HINGE_MAIN', 'vpush', 'hpull', 'squat2', 'incline', 'hamIso', 'triceps2', 'biceps2', 'core'] },
+  fullC: { focus: 'Full body', slots: ['squat', 'incline', 'vpull', 'glute', 'hpull', 'rearDelt', 'quadIso', 'biceps', 'triceps'] },
+  upperA: { focus: 'Upper body', slots: ['hpush', 'vpull', 'vpush', 'hpull', 'lateral', 'triceps', 'biceps', 'rearDelt'] },
+  upperB: { focus: 'Upper body', slots: ['vpush', 'hpull', 'incline', 'vpull', 'lateral', 'biceps2', 'triceps2', 'rearDelt'] },
+  lowerA: { focus: 'Lower body', slots: ['squat', 'hinge', 'quadIso', 'hamIso', 'calves', 'core'] },
+  lowerB: { focus: 'Lower body', slots: ['HINGE_MAIN', 'squat2', 'hamIso', 'glute', 'calves', 'core'] },
+  pushA: { focus: 'Push (chest, shoulders, triceps)', slots: ['hpush', 'vpush', 'incline', 'lateral', 'triceps', 'triceps2'] },
+  pushB: { focus: 'Push (chest, shoulders, triceps)', slots: ['vpush', 'incline', 'hpush', 'lateral', 'triceps2', 'triceps'] },
+  pullA: { focus: 'Pull (back, biceps)', slots: ['vpull', 'hpull', 'rearDelt', 'biceps', 'biceps2', 'core'] },
+  pullB: { focus: 'Pull (back, biceps)', slots: ['hpull', 'vpull', 'rearDelt', 'biceps2', 'biceps', 'core'] },
+  legsA: { focus: 'Legs', slots: ['squat', 'hinge', 'squat2', 'hamIso', 'quadIso', 'calves'] },
+  legsB: { focus: 'Legs', slots: ['HINGE_MAIN', 'squat2', 'glute', 'quadIso', 'hamIso', 'calves'] },
+};
+
+// Every muscle gets trained about twice a week whatever the number of days.
+const SPLITS = {
+  1: ['fullA'],
+  2: ['fullA', 'fullB'],
+  3: ['fullA', 'fullB', 'fullC'],
+  4: ['upperA', 'lowerA', 'upperB', 'lowerB'],
+  5: ['upperA', 'lowerA', 'upperB', 'lowerB', 'fullC'],
+  6: ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'legsB'],
+};
+
+export const SPLIT_NAMES = {
+  1: 'Full body', 2: 'Full body', 3: 'Full body', 4: 'Upper / lower', 5: 'Upper / lower + full body', 6: 'Push / pull / legs',
+};
+
+// Minutes each set takes including rest. Big lifts need longer rest (about 2–3 min) to keep the next set strong.
+const MIN_PER_SET = { main: 4, c: 3, i: 2 };
+const WARMUP_MIN = 5;
+
+export function isAvailable(ex, profile) {
+  const have = new Set(profile.equipment || []);
+  const avoid = new Set(profile.avoid || []);
+  return ex.needs.every((n) => have.has(n)) && !ex.strain.some((s) => avoid.has(s));
+}
+
+// role: 'main' (first big lift of the day, strength goal only), 'compound', 'iso'
+export function repRange(ex, goal, role) {
+  if (goal === 'health') {
+    // Staying healthy: moderate weights, a little lighter and kinder to joints.
+    if (ex.kind === 'i') return [12, 15];
+    if (ex.load === 'bw') return [8, 15];
+    return [8, 12];
+  }
+  if (goal === 'strength' && role === 'main') return [3, 6];
+  if (goal === 'strength' && role === 'second') return [5, 8];
+  if (ex.load === 'bw' && ex.kind === 'c') return [6, 15];
+  if (ex.kind === 'i') return [10, 15];
+  if (ex.load === 'bb') return [6, 10];
+  return [8, 12];
+}
+
+function pick(slot, profile, usedToday, usedInProgram) {
+  const s = SLOTS[slot];
+  if (!s) return null;
+  const options = s.list.map((id) => EX[id]).filter((ex) => ex && isAvailable(ex, profile) && !usedToday.has(ex.id));
+  if (!options.length) return null;
+  // Second-string slots prefer something not already used elsewhere in the week, for a bit of variety.
+  if (/2$/.test(slot) || slot === 'glute') {
+    const fresh = options.find((ex) => !usedInProgram.has(ex.id));
+    if (fresh) return fresh;
+  }
+  return options[0];
+}
+
+function minutesFor(items) {
+  return WARMUP_MIN + items.reduce((t, it) => t + it.sets * (it.role === 'main' ? MIN_PER_SET.main : EX[it.exId].kind === 'i' ? MIN_PER_SET.i : MIN_PER_SET.c), 0);
+}
+
+export function estimateMinutes(day) {
+  return minutesFor(day.items);
+}
+
+function buildDay(key, profile, usedInProgram) {
+  const t = DAY[key];
+  const goal = profile.goal;
+  const usedToday = new Set();
+  const candidates = [];
+  let compounds = 0;
+  for (let slot of t.slots) {
+    if (slot === 'HINGE_MAIN') slot = goal === 'strength' ? 'hingeMain' : 'hinge';
+    const ex = pick(slot, profile, usedToday, usedInProgram);
+    if (!ex) continue;
+    usedToday.add(ex.id);
+    let role = ex.kind === 'i' ? 'iso' : 'compound';
+    if (role === 'compound') {
+      compounds++;
+      if (goal === 'strength' && compounds === 1) role = 'main';
+      else if (goal === 'strength' && compounds === 2) role = 'second';
+    }
+    const [repLow, repHigh] = repRange(ex, goal, role);
+    candidates.push({ exId: ex.id, slot, sets: ex.kind === 'i' ? 2 : 3, repLow, repHigh, role });
+  }
+
+  // Fit the session into the minutes chosen.
+  // 1. The first three big lifts of the day (a leg, a push and a pull) always stay, at 2 sets minimum.
+  // 2. Bring them up to 3 sets while time allows.
+  // 3. Add the remaining exercises in priority order while they fit.
+  // 4. Any time left: add sets, big lifts first (cap 4), small ones after (cap 3).
+  const budget = profile.minutes;
+  // Staying healthy needs less: at most 3 sets of big lifts and 2 of small ones, so sessions can end early.
+  const health = goal === 'health';
+  const capOf = (it) => (EX[it.exId].kind === 'i' ? (health ? 2 : 3) : health ? 3 : 4);
+  const core = candidates.filter((c) => c.role !== 'iso').slice(0, 3);
+  const items = core.map((c) => ({ ...c, sets: 2 }));
+  const grow = (list, cap) => {
+    let added = true;
+    while (added) {
+      added = false;
+      for (const it of list) {
+        if (it.sets >= Math.min(cap, capOf(it))) continue;
+        it.sets++;
+        if (minutesFor(items) <= budget) added = true; else it.sets--;
+      }
+    }
+  };
+  grow(items, 3);
+  for (const c of candidates) {
+    if (core.includes(c)) continue;
+    const first = c.role === 'iso' ? 2 : 3;
+    for (let s = first; s >= 2; s--) {
+      if (minutesFor([...items, { ...c, sets: s }]) <= budget) { items.push({ ...c, sets: s }); break; }
+    }
+  }
+  // keep the template's order (priority order = training order: big lifts first)
+  items.sort((a, b) => candidates.findIndex((c) => c.exId === a.exId) - candidates.findIndex((c) => c.exId === b.exId));
+  grow(items.filter((it) => it.role !== 'iso'), 4);
+  grow(items, 4);
+  items.forEach((it) => usedInProgram.add(it.exId));
+  return { key, focus: t.focus, items };
+}
+
+export function buildProgram(profile) {
+  const days = Math.min(6, Math.max(1, profile.daysPerWeek | 0));
+  const used = new Set();
+  const program = {
+    createdAt: new Date().toISOString(),
+    goal: profile.goal,
+    minutes: profile.minutes,
+    daysPerWeek: days,
+    split: SPLIT_NAMES[days],
+    days: SPLITS[days].map((key) => buildDay(key, profile, used)),
+  };
+  program.days.forEach((d, i) => { d.name = 'Day ' + (i + 1); });
+  return program;
+}
+
+// Alternatives for the Swap button: same slot, available, not already in today's workout.
+export function swapOptions(item, profile, dayItems) {
+  const today = new Set(dayItems.map((i) => i.exId));
+  const ids = new Set(SLOTS[item.slot]?.list || []);
+  return [...ids].map((id) => EX[id]).filter((ex) => ex && ex.id !== item.exId && isAvailable(ex, profile) && !today.has(ex.id));
+}
+
+export function swapItem(item, newExId, goal) {
+  const ex = EX[newExId];
+  let role = item.role;
+  if (ex.kind === 'i') role = 'iso';
+  else if (role === 'iso') role = 'compound';
+  const [repLow, repHigh] = repRange(ex, goal, role);
+  return { ...item, exId: newExId, role, repLow, repHigh };
+}
+
+// Hard sets per muscle per week (main muscle of each slot counts 1, helper muscles count 0.5).
+export function weeklySets(program) {
+  const out = {};
+  for (const d of program.days) for (const it of d.items) {
+    const muscles = SLOTS[it.slot]?.muscles || [];
+    muscles.forEach((m, i) => { out[m] = (out[m] || 0) + it.sets * (i === 0 ? 1 : 0.5); });
+  }
+  return out;
+}
+
+export const MUSCLE_NAMES = {
+  quads: 'front thighs', hamstrings: 'back thighs', glutes: 'glutes', chest: 'chest', back: 'back',
+  shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', calves: 'calves', abs: 'abs',
+};
