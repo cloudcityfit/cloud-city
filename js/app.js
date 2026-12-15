@@ -257,7 +257,7 @@ function topbar(title, back) {
   return h('header', { class: 'topbar' },
     back ? h('button', { class: 'back', 'aria-label': 'Back', onclick: () => (typeof back === 'string' ? go(back) : back === true ? window.history.back() : back()) }, h('span', { class: 'chev' }, '‹'), 'Back') : null,
     title ? h('h2', { class: 'grow' }, title)
-      : h('div', { class: 'brand grow' }, h('img', { src: FACE, alt: '' }), 'CLOUD CITY'));
+      : h('div', { class: 'brand grow' }, h('img', { src: FACE, alt: '' }), h('span', { class: 'brand-name', role: 'img', 'aria-label': 'Cloud City' })));
 }
 
 function tabbar(active) {
