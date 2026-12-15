@@ -218,12 +218,18 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
   background: #1b5f67 url(../img/clouds.svg) repeat-x 0 0 / auto 100%;
   animation: skyIn .35s ease-out both, skyScroll 3.1s cubic-bezier(.3, .55, .45, 1) both; }
 .intro-hero { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
-.intro-ring { position: relative; width: min(62vw, 290px); aspect-ratio: 1; border-radius: 50%; background: #000; overflow: hidden;
-  border: 4px solid var(--accent); box-shadow: 0 0 0 5px #efe1c3, 0 0 0 7px #b99b66, 0 14px 40px rgba(0, 0, 0, .55), 0 0 60px rgba(242, 193, 78, .35);
+/* Oval cloud window: stacked cloud shapes (tan, cream, gold edges) around a black inside. */
+.intro-ring { position: relative; width: min(88vw, 370px); aspect-ratio: 1.32;
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .5)) drop-shadow(0 0 30px rgba(242, 193, 78, .3));
   animation: ringIn .55s cubic-bezier(.34, 1.56, .64, 1) .3s both; }
-.intro-man { position: absolute; inset: 4%; animation: manIn .6s cubic-bezier(.34, 1.56, .64, 1) .6s both; }
+.intro-ring .edge { position: absolute; clip-path: url(#cloud-shape); -webkit-clip-path: url(#cloud-shape); }
+.intro-ring .e1 { inset: 0; background: #b99b66; }
+.intro-ring .e2 { inset: 2.5px 3px; background: #efe1c3; }
+.intro-ring .e3 { inset: 7px 9px; background: var(--accent); }
+.intro-ring .e4 { inset: 12px 15px; background: #000; }
+.intro-man { position: absolute; inset: 9% 18% 0 18%; animation: manIn .6s cubic-bezier(.34, 1.56, .64, 1) .6s both; }
 .intro-man img { width: 100%; height: 100%; object-fit: contain; display: block; animation: flexPump .45s ease-in-out 1.3s both; }
-.intro-sparks { position: absolute; left: 50%; top: min(31vw, 145px); width: 0; height: 0; }
+.intro-sparks { position: absolute; left: 50%; top: min(32vw, 133px); width: 0; height: 0; }
 .intro-sparks i { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; background: var(--accent); opacity: 0;
   clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
   animation: spark .7s ease-out 1.35s both; }
