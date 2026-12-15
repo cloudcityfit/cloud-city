@@ -801,9 +801,7 @@ function renderCrew() {
   mount([
     topbar('Cloud Crew'),
     h('div', { class: 'card center stack' },
-      // Two cloud men flexing at each other (stand-in until the high-five art is made).
-      h('div', { class: 'crew-duo', role: 'img', 'aria-label': 'Two cloud men flexing at each other' },
-        h('img', { src: 'img/cloudman-flex.png', alt: '' }), h('img', { class: 'mirror', src: 'img/cloudman-flex.png', alt: '' })),
+      h('img', { class: 'crew-art', src: 'img/crew-handshake.png', alt: 'Two cloud men clasping hands in an epic arm-wrestle handshake' }),
       h('h2', {}, 'Your crew is almost here'),
       h('p', { class: 'muted small' }, "Once Cloud City connects to the cloud, everyone in your crew shows up here: the last 2 weeks of each person's workouts, 💪 cheers, and a weekly board for workouts done and most improved. It resets every Monday.")),
     h('div', { class: 'section-title' }, 'Your week so far'),

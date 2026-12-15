@@ -265,8 +265,5 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 .rx { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--down); font-size: 16px; cursor: pointer; }
 
 /* Mascot art is drawn on pure black. "lighten" lets the black melt into whatever is behind it (no black square on gray cards). */
-.mascot, .hello img, .crew-duo img { mix-blend-mode: lighten; }
-.crew-duo { display: flex; justify-content: center; align-items: flex-end; margin: 4px auto 10px; isolation: auto; }
-.crew-duo img { width: 132px; height: auto; }
-.crew-duo img + img { margin-left: -26px; }
-.crew-duo .mirror { transform: scaleX(-1); }
+.mascot, .hello img, .crew-art { mix-blend-mode: lighten; }
+.crew-art { display: block; width: 100%; max-width: 340px; height: auto; margin: 0 auto 10px; }
