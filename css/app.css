@@ -218,15 +218,16 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
   background: #1b5f67 url(../img/clouds.svg) repeat-x 0 0 / auto 100%;
   animation: skyIn .35s ease-out both, skyScroll 3.1s cubic-bezier(.3, .55, .45, 1) both; }
 .intro-hero { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
-/* Plain black cloud-shaped window (Rico: no outline). The whole cloud man must stay visible inside it. */
-.intro-ring { position: relative; width: min(100vw, 400px); aspect-ratio: 1.15;
+/* Plain black cloud that hugs the cloud man with an even border (Rico: no outline, whole man visible).
+   img/intro-cloud.png is built from his outline by design/make-intro-cloud.ps1: man image + 112px on each side (824x827). */
+.intro-ring { position: relative; width: min(86vw, 350px); aspect-ratio: 824 / 827;
   filter: drop-shadow(0 12px 18px rgba(0, 0, 0, .45));
   animation: ringIn .55s cubic-bezier(.34, 1.56, .64, 1) .3s both; }
-.intro-ring .edge { position: absolute; clip-path: url(#cloud-shape); -webkit-clip-path: url(#cloud-shape); }
+.intro-ring .edge { position: absolute; -webkit-mask: url(../img/intro-cloud.png) 0 0 / 100% 100% no-repeat; mask: url(../img/intro-cloud.png) 0 0 / 100% 100% no-repeat; }
 .intro-ring .e4 { inset: 0; background: #000; }
-.intro-man { position: absolute; left: 19%; top: 13%; width: 62%; aspect-ratio: 600 / 603; animation: manIn .6s cubic-bezier(.34, 1.56, .64, 1) .6s both; }
+.intro-man { position: absolute; left: 13.592%; top: 13.543%; width: 72.816%; aspect-ratio: 600 / 603; animation: manIn .6s cubic-bezier(.34, 1.56, .64, 1) .6s both; }
 .intro-man img { width: 100%; height: 100%; object-fit: contain; display: block; animation: flexPump .45s ease-in-out 1.3s both; }
-.intro-sparks { position: absolute; left: 50%; top: min(43.5vw, 174px); width: 0; height: 0; }
+.intro-sparks { position: absolute; left: 50%; top: min(43.2vw, 176px); width: 0; height: 0; }
 .intro-sparks i { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; background: var(--accent); opacity: 0;
   clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
   animation: spark .7s ease-out 1.35s both; }

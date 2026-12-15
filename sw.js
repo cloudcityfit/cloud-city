@@ -5,7 +5,7 @@ const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/engine/program.js', 'js/engine/progress.js',
   'js/data/exercises.js', 'js/data/science.js', 'js/data/videos.js',
-  'img/clouds.svg', 'img/logo-cloud-city.png', 'img/logo-cloud-city-light.png', 'img/crew-handshake.png', 'img/cloud-face.png', 'img/cloudman-flex.png', 'img/cloudman-stand.png',
+  'img/clouds.svg', 'img/logo-cloud-city.png', 'img/logo-cloud-city-light.png', 'img/intro-cloud.png', 'img/crew-handshake.png', 'img/cloud-face.png', 'img/cloudman-flex.png', 'img/cloudman-stand.png',
   'img/icon-192.png', 'img/icon-512.png', 'img/icon-maskable-512.png', 'img/apple-touch-icon.png',
 ];
 
