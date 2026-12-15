@@ -207,52 +207,51 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 .evkey .ev { min-width: 132px; text-align: center; }
 
 /* ---------- Opening animation ----------
-   Teal cloud sky scrolls right to left, a gold-ringed window pops open, the flexing cloud man bounces in,
-   sparkles pop when he flexes, then CLOUD CITY rises under him. About 3 s; a tap skips it. */
-#intro { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #000; display: grid; place-items: center;
-  animation: introOut .45s ease-in 2.6s forwards; }
-#intro.skip { animation: introOut .2s ease-in forwards; }
+   Blue cloud sky (Rico's art, img/sky.jpg, used as is: no mirroring or tiling) fills the height and pans right to left,
+   the black cloud pops in, the cloud man bounces in and flexes, sparkles pop, CLOUD CITY drops in under him. About 4.6 s; a tap skips it.
+   Built to stay smooth on phones: nothing starts until every picture is loaded and decoded (js adds .go), only transform and
+   opacity move, and there are no filters, masks or vector art in it. */
+#intro { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #0b3270; display: grid; place-items: center; }
+#intro:not(.go) .intro-sky, #intro:not(.go) .intro-hero { visibility: hidden; }
+#intro.go { animation: introOut .6s ease-in 4s forwards; }
+#intro.skip, #intro.go.skip { animation: introOut .2s ease-in forwards; }
 #intro::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(circle at 50% 44%, transparent 28%, rgba(0, 20, 24, .45) 100%); }
-.intro-sky { position: absolute; top: 0; bottom: 0; left: 0; width: calc(100vw + 100vh); will-change: transform;
-  background: #1b5f67 url(../img/clouds.svg) repeat-x 0 0 / auto 100%;
-  animation: skyIn .35s ease-out both, skyScroll 3.1s cubic-bezier(.3, .55, .45, 1) both; }
+  background: radial-gradient(circle at 50% 44%, transparent 30%, rgba(0, 10, 40, .4) 100%); }
+.intro-sky { position: absolute; top: 0; bottom: 0; left: 0; width: max(calc(100vh * 300 / 446), calc(100vw + 12vh)); will-change: transform;
+  background: #0b3270 url(../img/sky.jpg) center / cover no-repeat; }
+#intro.go .intro-sky { animation: skyIn .6s ease-out both, skyScroll 4.8s cubic-bezier(.25, .5, .5, 1) both; }
 .intro-hero { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
-/* Plain black cloud that hugs the cloud man with an even border (Rico: no outline, whole man visible).
-   img/intro-cloud.png is built from his outline by design/make-intro-cloud.ps1: man image + 112px on each side (824x827). */
-.intro-ring { position: relative; width: min(86vw, 350px); aspect-ratio: 824 / 827;
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, .45));
-  animation: ringIn .55s cubic-bezier(.34, 1.56, .64, 1) .3s both; }
-.intro-ring .edge { position: absolute; -webkit-mask: url(../img/intro-cloud.png) 0 0 / 100% 100% no-repeat; mask: url(../img/intro-cloud.png) 0 0 / 100% 100% no-repeat; }
-.intro-ring .e4 { inset: 0; background: #000; }
-.intro-man { position: absolute; left: 13.592%; top: 13.543%; width: 72.816%; aspect-ratio: 600 / 603; animation: manIn .6s cubic-bezier(.34, 1.56, .64, 1) .6s both; }
-.intro-man img { width: 100%; height: 100%; object-fit: contain; display: block; animation: flexPump .45s ease-in-out 1.3s both; }
-.intro-sparks { position: absolute; left: 50%; top: min(43.2vw, 176px); width: 0; height: 0; }
+/* Black cloud (img/intro-cloud.png) and the cut-out man (img/cloudman-cut.png), both made by design/make-intro-cloud.ps1.
+   It prints the man's left/top/width inside the cloud: keep those numbers in .intro-man. */
+.intro-ring { position: relative; width: min(76vw, 310px); aspect-ratio: 726 / 766; will-change: transform; }
+.intro-cloud { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.intro-man { position: absolute; left: 8.264%; top: 10.183%; width: 82.645%; aspect-ratio: 600 / 603; will-change: transform, opacity; }
+.intro-man img { width: 100%; height: 100%; display: block; will-change: transform; }
+.intro-sparks { position: absolute; left: 50%; top: min(39.7vw, 162px); width: 0; height: 0; }
 .intro-sparks i { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; background: var(--accent); opacity: 0;
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
-  animation: spark .7s ease-out 1.35s both; }
-/* The CLOUD CITY lettering (Rico's Nano Banana art, img/logo-cloud-city.png) as a mask: flat black ink, exactly like the original.
-   Rico's rule: no gold fill, outline or shadow on the lettering. */
-.intro-title { margin-top: 18px; width: min(calc(100vw - 8px), 500px); aspect-ratio: 1000 / 291;
-  animation: titleIn .55s cubic-bezier(.2, .8, .3, 1) 1.1s both; }
-.intro-title i { display: block; width: 100%; height: 100%; background: #111;
-  -webkit-mask: url(../img/logo-cloud-city.png) center / contain no-repeat; mask: url(../img/logo-cloud-city.png) center / contain no-repeat; }
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+/* CLOUD CITY lettering: flat black, exactly like Rico's art. No gold, outline or shadow. */
+.intro-title { display: block; margin-top: 18px; width: min(calc(100vw - 8px), 500px); height: auto; will-change: transform, opacity; }
+#intro.go .intro-ring { animation: ringIn .65s cubic-bezier(.34, 1.56, .64, 1) .35s both; }
+#intro.go .intro-man { animation: manIn .7s cubic-bezier(.34, 1.56, .64, 1) .7s both; }
+#intro.go .intro-title { animation: titleIn .65s cubic-bezier(.2, .8, .3, 1) 1.35s both; }
+#intro.go .intro-man img { animation: flexPump .55s ease-in-out 1.9s both; }
+#intro.go .intro-sparks i { animation: spark .85s ease-out 1.95s both; }
 @keyframes introOut { to { opacity: 0; transform: scale(1.04); visibility: hidden; pointer-events: none; } }
 @keyframes skyIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes skyScroll { from { transform: translateX(0); } to { transform: translateX(-45vh); } }
+@keyframes skyScroll { from { transform: translateX(0); } to { transform: translateX(calc(100vw - 100%)); } }
 @keyframes ringIn { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes manIn { from { transform: translateY(45%) scale(.55); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes flexPump { 0%, 100% { transform: none; } 40% { transform: scale(1.09, .95); } 70% { transform: scale(.98, 1.03); } }
 @keyframes spark {
   0% { opacity: 0; transform: rotate(var(--a)) translateY(-34vw) scale(0); }
-  35% { opacity: 1; transform: rotate(var(--a)) translateY(min(-40vw, -185px)) scale(1.1); }
-  100% { opacity: 0; transform: rotate(var(--a)) translateY(min(-46vw, -215px)) scale(0); } }
+  35% { opacity: 1; transform: rotate(var(--a)) translateY(min(-40vw, -170px)) scale(1.1); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(min(-46vw, -200px)) scale(0); } }
 @keyframes titleIn { from { opacity: 0; transform: translateY(18px) scale(1.25); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  #intro { animation-delay: 1.4s; }
-  .intro-sky { animation: skyIn .3s ease-out both; }
-  .intro-ring, .intro-man, .intro-title { animation: skyIn .3s ease-out both; }
-  .intro-man img, .intro-sparks i { animation: none; }
+  #intro.go { animation-delay: 1.8s; }
+  #intro.go .intro-sky, #intro.go .intro-ring, #intro.go .intro-man, #intro.go .intro-title { animation: skyIn .3s ease-out both; }
+  #intro.go .intro-man img, #intro.go .intro-sparks i { animation: none; }
 }
 
 /* Adding, removing and reordering exercises */

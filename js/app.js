@@ -858,16 +858,24 @@ function renderMe() {
 }
 
 // ---------- boot ----------
-// Opening animation: remove it when it finishes, or right away on a tap.
+window.addEventListener('hashchange', render);
+render();
+// Opening animation. It waits until its pictures are loaded and decoded, then starts on a fresh frame (.go), so a phone
+// that is still busy starting the app doesn't skip the first part. Removed when it finishes, or right away on a tap.
 const intro = document.getElementById('intro');
 if (intro) {
   const done = () => intro.remove();
   intro.addEventListener('animationend', (e) => { if (e.animationName === 'introOut') done(); });
   intro.addEventListener('click', () => intro.classList.add('skip'));
-  setTimeout(done, 4500);
+  let started = false;
+  const go = () => {
+    if (started) return; started = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => { intro.classList.add('go'); setTimeout(done, 6000); }));
+  };
+  const pics = ['img/sky.jpg', ...[...intro.querySelectorAll('img')].map((i) => i.src)];
+  Promise.all(pics.map((src) => { const im = new Image(); im.src = src; return im.decode().catch(() => {}); })).then(go);
+  setTimeout(go, 1500);
 }
-window.addEventListener('hashchange', render);
-render();
 
 // Offline support. Skipped on this PC's test server so edits show up right away.
 const isDev = ['localhost', '127.0.0.1'].includes(location.hostname);
