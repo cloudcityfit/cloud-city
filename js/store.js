@@ -60,6 +60,18 @@ export const store = {
     write('notes', all);
   },
 
+  // Exercises the person added (a machine at their gym). Photos are small JPEGs kept inline.
+  get customEx() { return read('customEx', []); },
+  saveCustomEx(c) {
+    const all = this.customEx.filter((x) => x.id !== c.id);
+    all.push({ ...c, updatedAt: new Date().toISOString() });
+    write('customEx', all);
+  },
+
+  // Crew code for the photo helper (Rico hands it out).
+  get crewCode() { return read('crewCode', ''); },
+  set crewCode(v) { write('crewCode', v); },
+
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },
 

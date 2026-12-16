@@ -202,3 +202,48 @@ export function videoUrl(exId) {
   const e = EX[exId];
   return 'https://www.youtube.com/results?search_query=' + encodeURIComponent('how to ' + e.name + ' form #shorts');
 }
+
+// ---------- exercises people add themselves (a machine at their gym, from a photo or typed in) ----------
+// Each one picks a muscle group; the group says which slots it can fill (so Swap offers it),
+// whether it works one joint or several, and whether it is a lower-body lift.
+export const CUSTOM_GROUPS = [
+  { id: 'chest', name: 'Chest (pressing)', slots: ['hpush', 'incline'], kind: 'c' },
+  { id: 'chestFly', name: 'Chest (fly)', slots: ['incline'], kind: 'i' },
+  { id: 'shoulderPress', name: 'Shoulders (pressing)', slots: ['vpush'], kind: 'c' },
+  { id: 'sideDelt', name: 'Side shoulders', slots: ['lateral'], kind: 'i' },
+  { id: 'rearDelt', name: 'Rear shoulders / upper back', slots: ['rearDelt', 'rearDelt2'], kind: 'i' },
+  { id: 'row', name: 'Back (rowing)', slots: ['hpull'], kind: 'c' },
+  { id: 'pulldown', name: 'Back (pulling down)', slots: ['vpull'], kind: 'c' },
+  { id: 'biceps', name: 'Biceps', slots: ['biceps', 'biceps2'], kind: 'i' },
+  { id: 'triceps', name: 'Triceps', slots: ['triceps', 'triceps2'], kind: 'i' },
+  { id: 'legPress', name: 'Legs (squat or press)', slots: ['squat', 'squat2'], kind: 'c', lower: true },
+  { id: 'quadIso', name: 'Front thighs (extension)', slots: ['quadIso'], kind: 'i', lower: true },
+  { id: 'hamIso', name: 'Back thighs (curl)', slots: ['hamIso'], kind: 'i', lower: true },
+  { id: 'hinge', name: 'Hips (hinge or back extension)', slots: ['hinge', 'hingeMain'], kind: 'c', lower: true },
+  { id: 'glute', name: 'Glutes', slots: ['glute'], kind: 'c', lower: true },
+  { id: 'calves', name: 'Calves', slots: ['calves'], kind: 'i', lower: true },
+  { id: 'abs', name: 'Abs', slots: ['core', 'core2'], kind: 'i' },
+];
+export const CUSTOM_LOADS = [
+  { id: 'mach', name: 'Machine or cable (pin or plates)' },
+  { id: 'db', name: 'Dumbbells' },
+  { id: 'bb', name: 'Barbell' },
+  { id: 'bw', name: 'Bodyweight' },
+  { id: 'band', name: 'Resistance band' },
+];
+
+// Puts saved custom exercises into the library. Hidden ones stay in EX so old workouts still show their name.
+export function registerCustom(list) {
+  for (const c of list || []) {
+    const g = CUSTOM_GROUPS.find((x) => x.id === c.group) || CUSTOM_GROUPS[0];
+    const ex = { id: c.id, name: c.name, needs: [], strain: [], kind: g.kind, load: c.load || 'mach', lower: !!g.lower,
+      custom: true, group: g.id, photo: c.photo || null, hidden: !!c.hidden };
+    if (EX[c.id]) Object.assign(EX[c.id], ex);
+    else { EX[c.id] = ex; EXERCISES.push(ex); }
+    for (const s of g.slots) {
+      const l = SLOTS[s].list, i = l.indexOf(c.id);
+      if (ex.hidden && i >= 0) l.splice(i, 1);
+      else if (!ex.hidden && i < 0) l.push(c.id);
+    }
+  }
+}

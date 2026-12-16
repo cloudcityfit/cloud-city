@@ -1,12 +1,20 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
-import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, videoUrl } from './data/exercises.js';
+import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, videoUrl, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
 import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
+import { cloudRush, prepareClouds } from './clouds.js';
 import {
   suggestion, lastEntry, history, trend, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
   improvementThisWeek,
 } from './engine/progress.js';
+
+// The photo helper: a small server function that holds the Anthropic key and asks Claude what machine is in a photo.
+// Empty until the server is set up; the app then still lets people type their own exercise in.
+const PHOTO_AI_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
+
+registerCustom(store.customEx);
+setTimeout(prepareClouds, 4500); // after the intro, so drawing clouds never stutters it
 
 const app = document.getElementById('app');
 const FACE = 'img/cloud-face.png';
@@ -103,6 +111,126 @@ function keepSwitch(startKeep = false) {
   return [h('div', { class: 'row keep-switch' }, a, b), () => keep];
 }
 
+// ---------- your own exercise (a machine at your gym), from a photo or typed in ----------
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not open that picture')); };
+    img.src = url;
+  });
+}
+// Shrinks a photo to a JPEG data URL whose longest side is at most max pixels.
+function shrinkImage(img, max, quality) {
+  const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+
+async function identifyPhoto(dataUrl) {
+  // Plain text with no custom headers: the helper is a Google Apps Script web app,
+  // which can't answer a CORS preflight. It always answers 200; the real status is in the body.
+  const res = await fetch(PHOTO_AI_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      code: store.crewCode,
+      image: dataUrl.split(',')[1],
+      catalog: EXERCISES.filter((e) => !e.custom).map((e) => ({ id: e.id, name: e.name })),
+      groups: CUSTOM_GROUPS.map((g) => ({ id: g.id, name: g.name })),
+      loads: CUSTOM_LOADS.map((l) => ({ id: l.id, name: l.name })),
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  const status = res.ok ? (body.status || 502) : res.status;
+  if (status !== 200 || !body.result) throw Object.assign(new Error(body.error || 'Photo check failed'), { status });
+  return body.result;
+}
+
+function showPhoto(ex) {
+  sheet(h('h2', {}, ex.name), h('img', { class: 'cx-big', src: ex.photo, alt: ex.name }));
+}
+
+function createExercise({ onDone }) {
+  let photo = null, bigPhoto = null;
+  const name = h('input', { class: 'field', maxlength: 40, placeholder: 'Name, like "Hammer Strength row"', 'aria-label': 'Exercise name' });
+  const group = h('select', { class: 'field', 'aria-label': 'Muscle it works' },
+    h('option', { value: '' }, 'Muscle it works…'), CUSTOM_GROUPS.map((g) => h('option', { value: g.id }, g.name)));
+  const load = h('select', { class: 'field', 'aria-label': 'How the weight works' }, CUSTOM_LOADS.map((l) => h('option', { value: l.id }, l.name)));
+  const status = h('p', { class: 'small muted cx-status', 'aria-live': 'polite' });
+  const match = h('div');
+  const pic = h('div', { class: 'cx-photo' });
+  const code = h('input', { class: 'field', maxlength: 40, autocomplete: 'off', placeholder: 'Crew code (ask Rico)', 'aria-label': 'Crew code' });
+  const codeRow = h('div', { style: 'margin-top:10px' }, code);
+  const needCode = () => PHOTO_AI_URL && !store.crewCode;
+  if (!needCode()) codeRow.hidden = true;
+  const idBtn = h('button', { class: 'btn block', style: 'margin-top:10px', hidden: true, onclick: () => identify() }, '🔍 Name it from the photo');
+  const say = (t, cls = '') => { status.textContent = t; status.className = 'small cx-status ' + (cls || 'muted'); };
+
+  const identify = async () => {
+    if (!bigPhoto || !PHOTO_AI_URL) return;
+    if (needCode()) {
+      if (!code.value.trim()) { say('Type the crew code first. Rico has it.', 'gold'); code.focus(); return; }
+      store.crewCode = code.value.trim();
+    }
+    idBtn.hidden = true; match.replaceChildren();
+    say('Cloud Captain is looking at it…', 'muted thinking');
+    try {
+      const r = await identifyPhoto(bigPhoto);
+      codeRow.hidden = true;
+      if (!r || !r.is_gym_equipment) { say("Couldn't spot gym equipment there. Try a photo of the whole machine, or fill it in below.", 'gold'); idBtn.hidden = false; return; }
+      name.value = r.name || name.value;
+      if (CUSTOM_GROUPS.some((g) => g.id === r.group)) group.value = r.group;
+      if (CUSTOM_LOADS.some((l) => l.id === r.load)) load.value = r.load;
+      say((r.summary || 'Got it.') + (r.confidence === 'low' ? ' Not totally sure, so check the boxes below.' : ' Check the boxes below and fix anything off.'));
+      const m = r.match_id && EX[r.match_id] && !EX[r.match_id].custom ? EX[r.match_id] : null;
+      if (m) match.replaceChildren(h('div', { class: 'cx-match' },
+        h('p', { class: 'small' }, `This looks like ${m.name}, which Cloud City already has (with a how-to video).`),
+        h('button', { class: 'btn primary block', style: 'margin-top:8px', onclick: () => { close(); onDone(m.id); } }, `Add ${m.name}`)));
+    } catch (e) {
+      idBtn.hidden = false;
+      if (e.status === 401) { store.crewCode = ''; code.value = ''; codeRow.hidden = false; say("That crew code didn't work. Check it with Rico.", 'gold'); }
+      else if (e.status === 429) say('Too many photos at once. Try again in a minute.', 'gold');
+      else say("Couldn't reach Cloud Captain. Try again, or fill it in yourself.", 'gold');
+    }
+  };
+
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const img = await loadImage(f);
+      photo = shrinkImage(img, 360, 0.72); bigPhoto = shrinkImage(img, 1024, 0.8);
+      pic.replaceChildren(h('img', { src: photo, alt: 'Your photo' }));
+      photoBtn.textContent = '📷 Use a different photo';
+      if (!PHOTO_AI_URL) say('Photo saved with the exercise. Automatic naming is coming soon, so fill in the boxes below.');
+      else if (needCode() && !code.value.trim()) { say('Type the crew code, then tap Name it.'); idBtn.hidden = false; }
+      else identify();
+    } catch { say("Couldn't open that picture. Try another one.", 'gold'); }
+  } });
+  const photoBtn = h('button', { class: 'btn block', onclick: () => file.click() }, '📷 Take or pick a photo');
+
+  const saveIt = () => {
+    if (!name.value.trim()) { say('Give it a name.', 'gold'); name.focus(); return; }
+    if (!group.value) { say('Pick the muscle it works.', 'gold'); group.focus(); return; }
+    const id = 'cx_' + uid();
+    const c = { id, name: name.value.trim(), group: group.value, load: load.value, photo };
+    store.saveCustomEx(c); registerCustom([c]);
+    close(); onDone(id);
+  };
+
+  const close = openSheet({ closeLabel: 'Cancel' },
+    h('h2', {}, 'Add a machine from your gym'),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, PHOTO_AI_URL ? 'Snap the machine and Cloud Captain names it for you.' : 'Snap the machine so you know it later, then fill in three boxes.'),
+    h('div', { style: 'margin-top:14px' }, pic, photoBtn, file, codeRow, idBtn, status, match),
+    h('label', { class: 'cx-label' }, 'Name', name),
+    h('label', { class: 'cx-label' }, 'Muscle it works', group),
+    h('label', { class: 'cx-label' }, 'How the weight works', load),
+    h('button', { class: 'btn primary block', style: 'margin-top:18px', onclick: saveIt }, 'Add exercise'));
+}
+
 // ---------- adding, removing and reordering exercises ----------
 // A new exercise gets the same sets and rep range the program builder would give it.
 function newItem(exId, goal) {
@@ -117,7 +245,7 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
   const profile = store.profile, skip = new Set(exclude);
   const groups = {};
   for (const ex of EXERCISES) {
-    if (skip.has(ex.id) || !isAvailable(ex, profile)) continue;
+    if (skip.has(ex.id) || ex.hidden || !isAvailable(ex, profile)) continue;
     const m = SLOTS[slotsFor(ex.id)[0]]?.muscles[0] || 'other';
     (groups[m] = groups[m] || []).push(ex);
   }
@@ -133,7 +261,9 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
   };
   const search = h('input', { class: 'field', type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', oninput: (e) => draw(e.target.value) });
   draw();
-  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, title), top, h('div', { style: 'margin-top:12px' }, search), list,
+  const mine = h('button', { class: 'btn block dashed', style: 'margin-top:12px', onclick: () => { close(); createExercise({ onDone: onPick }); } },
+    '📷 Add a machine from your gym');
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, title), top, mine, h('div', { style: 'margin-top:12px' }, search), list,
     h('p', { class: 'tiny muted', style: 'margin-top:14px' }, 'Only exercises your equipment allows. Add equipment under Me → Change setup.'));
   return close;
 }
@@ -425,7 +555,7 @@ function renderSetup() {
       h('div', { class: 'chips', style: 'margin-top:20px' }, AVOID_AREAS.map((a) =>
         h('button', { class: 'chip', 'aria-pressed': String(d.avoid.includes(a.id)), onclick: () => toggle(a.id) }, a.name))),
       h('p', { class: 'small muted', style: 'margin-top:16px' }, 'Real pain or an injury? Check with a doctor or physio before training through it.'),
-      nextBtn(true, d.avoid.length ? 'Next' : 'Pain is for the weak...proceed to getting JACKED')];
+      nextBtn(true, d.avoid.length ? 'Next' : "Let's go!")];
   } else if (s.step === 5) {
     const has = (id) => d.equipment.includes(id);
     const toggle = (id) => { d.equipment = has(id) ? d.equipment.filter((x) => x !== id) : [...d.equipment, id]; renderSetup(); };
@@ -561,7 +691,7 @@ function startWorkout(dayIdx) {
     dayIdx, startedAt: new Date().toISOString(),
     items: day.items.map((it) => ({ ...it, weight: '', reps: Array(it.sets).fill('') })),
   };
-  go('#/workout');
+  cloudRush(() => go('#/workout'));
 }
 
 // ---------- workout logging ----------
@@ -641,7 +771,8 @@ function renderWorkout() {
 
     const notes = notesBlock(ex);
     el.append(...[
-      h('div', { class: 'row between' }, h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
+      h('div', { class: 'row between' }, ex.photo ? h('button', { class: 'ex-thumb', 'aria-label': `Photo of ${ex.name}`, onclick: () => showPhoto(ex) }, h('img', { src: ex.photo, alt: '' })) : null,
+        h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
         h('div', { class: 'ex-target' }, `${it.sets} sets · ${it.repLow}–${it.repHigh} reps`)),
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
       last ? h('div', { class: 'hint' }, `Last time: ${last.weight ? fmtW(last.weight) + ' lb × ' : ''}${last.reps.filter(Boolean).join(', ')}${last.weight ? '' : ' reps'}`) : null,
@@ -881,7 +1012,22 @@ function renderLift(exId) {
     h('div', { class: 'card' }, entries.map((e) => h('div', { class: 'histrow' }, h('span', {}, fmtDate(e.date)),
       h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
     h('div', { style: 'margin-top:14px' }, h('a', { class: 'btn block', href: videoUrl(exId), target: '_blank', rel: 'noopener' }, '▶ How-to video')),
+    ex.photo ? h('img', { class: 'cx-big', src: ex.photo, alt: ex.name, style: 'margin-top:14px' }) : null,
+    ex.custom && !ex.hidden ? h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => hideCustom(ex) }, 'Remove from my exercises') : null,
   ], { tabs: 'progress' });
+}
+
+// Hides an exercise you added. Its past workouts stay; it leaves your plan and the pickers.
+function hideCustom(ex) {
+  const close = openSheet({ closeLabel: 'Keep it' }, h('h2', {}, `Remove ${ex.name}?`),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, 'It comes out of your plan and the exercise list. Your past workouts with it stay.'),
+    h('button', { class: 'btn block', style: 'margin-top:16px', onclick: () => {
+      const c = store.customEx.find((x) => x.id === ex.id);
+      if (c) { store.saveCustomEx({ ...c, hidden: true }); registerCustom([{ ...c, hidden: true }]); }
+      const p = store.program;
+      if (p) { p.days.forEach((d) => { d.items = d.items.filter((it) => it.exId !== ex.id); }); store.program = p; }
+      close(); toast(`Removed ${ex.name}`); go('#/progress');
+    } }, 'Remove'));
 }
 
 function renderLog(id) {
