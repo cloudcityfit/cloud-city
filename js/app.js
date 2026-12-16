@@ -36,6 +36,47 @@ function toast(msg) {
   setTimeout(() => t.remove(), 2600);
 }
 
+// Little cloud fireworks from (x, y) on screen: puffs and gold sparks fly out and fade.
+// Only transform and opacity animate, so it stays smooth on phones.
+function cloudBurst(x, y) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = h('div', { class: 'burst', 'aria-hidden': 'true', style: `left:${x}px;top:${y}px` });
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    const cloud = i % 2 === 0;
+    const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const d = (cloud ? 70 : 95) + Math.random() * 45;
+    const s = cloud ? 0.8 + Math.random() * 0.6 : 0.6 + Math.random() * 0.6;
+    const p = h('i', { class: cloud ? 'puff' : 'spark' });
+    box.append(p);
+    p.animate([
+      { transform: 'translate(-50%,-50%) scale(.2) rotate(0deg)', opacity: 1, easing: 'cubic-bezier(.15,.8,.3,1)' },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.8}px), calc(-50% + ${Math.sin(a) * d * 0.8}px)) scale(${s}) rotate(${cloud ? 0 : 90}deg)`, opacity: 1, offset: 0.55, easing: 'ease-in' },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 18}px)) scale(${s * 0.8}) rotate(${cloud ? 0 : 160}deg)`, opacity: 0 },
+    ], { duration: 850 + Math.random() * 250, fill: 'forwards' });
+  }
+  // A few flexed arms in the mix (left-side ones are mirrored so they flex outward).
+  for (let i = 0; i < 4; i++) {
+    const a = ((i + 0.5) / 4) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const d = 85 + Math.random() * 30;
+    const flip = Math.cos(a) < 0 ? -1 : 1;
+    const tilt = (Math.random() - 0.5) * 30;
+    const p = h('i', { class: 'flex' }, '💪');
+    box.append(p);
+    p.animate([
+      { transform: `translate(-50%,-50%) scale(${0.2 * flip}, .2) rotate(0deg)`, opacity: 1, easing: 'cubic-bezier(.2,1.4,.4,1)' },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.8}px), calc(-50% + ${Math.sin(a) * d * 0.8}px)) scale(${1.15 * flip}, 1.15) rotate(${tilt}deg)`, opacity: 1, offset: 0.6, easing: 'ease-in' },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 16}px)) scale(${0.9 * flip}, .9) rotate(${tilt}deg)`, opacity: 0 },
+    ], { duration: 950 + Math.random() * 200, fill: 'forwards' });
+  }
+  const ring = h('i', { class: 'pop' });
+  box.prepend(ring);
+  ring.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0.9 }, { transform: 'translate(-50%,-50%) scale(2.4)', opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' });
+  document.body.append(box);
+  navigator.vibrate?.(15);
+  setTimeout(() => box.remove(), 1300);
+}
+
 function fmtDate(iso, opts = { weekday: 'short', month: 'short', day: 'numeric' }) {
   return new Date(iso).toLocaleDateString(undefined, opts);
 }
@@ -549,9 +590,32 @@ function renderWorkout() {
     if (it.reps.some((r) => r !== '') && it.weight === '' && ex.load !== 'bw') {
       weightInput.classList.add('error'); weightInput.focus(); toast(`Add the weight for ${ex.name}`); return;
     }
+    const r = document.querySelector(`#ex-${idx} .done-btn`)?.getBoundingClientRect();
+    if (r) cloudBurst(r.left + r.width / 2, r.top + r.height / 2);
     it.collapsed = true; save(); renderWorkout();
-    const next = draft.items.findIndex((x, i) => i > idx && !x.collapsed);
-    if (next >= 0) document.getElementById('ex-' + next)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Finished ones drop to the bottom, so bring the next open exercise into view.
+    let next = draft.items.findIndex((x, i) => i > idx && !x.collapsed);
+    if (next < 0) next = draft.items.findIndex((x) => !x.collapsed);
+    (next >= 0 ? document.getElementById('ex-' + next) : document.querySelector('.finished-title'))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  // Notes for an exercise: the "📝 Notes" tool button opens the box. Saves as you type and shows again next time.
+  const notesBlock = (ex) => {
+    const wrap = h('div', { class: 'ex-notes' });
+    const show = () => {
+      const t = store.noteFor(ex.id);
+      wrap.replaceChildren(...(t ? [h('button', { class: 'note-view', 'aria-label': `Edit notes for ${ex.name}`, onclick: edit }, h('span', { class: 'note-label' }, '📝 Notes'), h('span', { class: 'note-text' }, t))] : []));
+    };
+    const edit = () => {
+      const ta = h('textarea', { class: 'note-input', rows: 3, maxlength: 500, placeholder: 'Seat height, grip, how it felt…', 'aria-label': `Notes for ${ex.name}`,
+        oninput: (e) => store.setNote(ex.id, e.target.value), onblur: show });
+      ta.value = store.noteFor(ex.id);
+      wrap.replaceChildren(h('div', { class: 'note-label' }, '📝 Notes · saved for next time'), ta);
+      ta.focus();
+    };
+    show();
+    wrap.edit = edit;
+    return wrap;
   };
 
   const card = (it, idx) => {
@@ -572,6 +636,7 @@ function renderWorkout() {
     const weightInput = h('input', { inputmode: 'decimal', 'aria-label': `${ex.name} weight`, value: it.weight, placeholder: weightPh, maxlength: 5,
       oninput: (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, ''); it.weight = e.target.value; e.target.classList.remove('error'); save(); } });
 
+    const notes = notesBlock(ex);
     el.append(...[
       h('div', { class: 'row between' }, h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
         h('div', { class: 'ex-target' }, `${it.sets} sets · ${it.repLow}–${it.repHigh} reps`)),
@@ -580,10 +645,12 @@ function renderWorkout() {
       h('div', { class: hintCls }, sug.text),
       h('div', { class: 'log' }, repInputs, h('div', { class: 'sep' }),
         h('div', { class: 'cell weight' }, h('label', {}, ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb'), weightInput)),
-      h('div', { class: 'ex-actions' },
-        h('a', { class: 'btn small', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to'),
-        h('button', { class: 'btn small', onclick: () => openSwap(idx) }, '🔁 Swap'),
-        h('button', { class: 'btn small done-btn', onclick: () => markFinished(it, idx, weightInput) }, h('span', { class: 'check' }, '✓'), ' Done')),
+      h('div', { class: 'ex-tools' },
+        h('a', { class: 'btn', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to'),
+        h('button', { class: 'btn', onclick: () => openSwap(idx) }, '🔁 Swap'),
+        h('button', { class: 'btn', onclick: () => notes.edit() }, '📝 Notes')),
+      notes,
+      h('button', { class: 'done-btn', onclick: () => markFinished(it, idx, weightInput) }, h('span', { class: 'check' }, '✓'), 'Done'),
       pickOverlay(ex, idx)].flat(Infinity).filter(Boolean));
     markDone();
     return el;
@@ -695,7 +762,9 @@ function renderWorkout() {
       h('button', { class: 'btn small ghost danger', onclick: () => { if (confirm('Discard this workout? Nothing will be saved.')) { store.draft = null; go('#/today'); } } }, 'Discard')),
     h('div', { class: 'row between workout-tools' }, h('span', { class: 'small muted' }, `${draft.items.length} exercise${draft.items.length === 1 ? '' : 's'}`),
       draft.items.length > 1 ? h('button', { class: 'btn small', onclick: openReorder }, '↕ Reorder') : null),
-    draft.items.map(card),
+    draft.items.map((it, i) => (it.collapsed ? null : card(it, i))),
+    draft.items.some((it) => it.collapsed) ? h('div', { class: 'section-title finished-title' }, 'Finished') : null,
+    draft.items.map((it, i) => (it.collapsed ? card(it, i) : null)),
     removeMode ? h('p', { class: 'remove-tip' }, 'Tap the exercise you want to remove.') : null,
     h('div', { class: 'row add-ex' },
       h('button', { class: 'btn dashed grow', onclick: () => { removeMode = false; openAdd(); } }, '+ Add exercise'),
@@ -869,6 +938,23 @@ function renderMe() {
       h('div', { class: 'row', style: 'margin-top:12px' },
         h('button', { class: 'btn small grow', onclick: () => go('#/plan') }, 'My plan'),
         h('button', { class: 'btn small grow', onclick: () => { setupState = null; go('#/setup'); } }, 'Change setup'))),
+    h('div', { class: 'section-title' }, 'How your plan is made'),
+    h('div', { class: 'card how-plan' },
+      h('p', { class: 'small muted' }, 'Fixed rules from research, not AI guesses.'),
+      h('ul', {},
+        h('li', {}, h('b', {}, 'Big lifts first.'), ' Moves that work several muscles at once get the most done per minute.'),
+        h('li', {}, h('b', {}, 'About 10 hard sets per muscle a week.'), ' Enough to grow well without wasting time in the gym.'),
+        h('li', {}, h('b', {}, 'Each muscle about twice a week'), ' when your days allow.'),
+        h('li', {}, h('b', {}, 'Stop 1–3 reps short of failure.'), ' Close enough to work, safe enough to repeat.'),
+        h('li', {}, h('b', {}, 'Reps first, then weight.'), ' Hit the top of your rep range and the app tells you to go up.'),
+        h('li', {}, h('b', {}, 'Same main lifts for 8 weeks'), ' so your progress shows. Then a fresh plan.'),
+        h('li', {}, h('b', {}, 'Built around you:'), ' your goal, your equipment, your minutes, and anything that hurts.'))),
+    h('div', { class: 'card captain-tip' },
+      h('img', { src: 'img/cloudman-captain.png', alt: 'Cloud Captain' }),
+      h('div', {},
+        h('div', { class: 'captain-label' }, 'Cloud Captain tip'),
+        h('p', {}, 'Cloud City tracks the workouts you do every week, so your progress is easy to see. It isn\'t the limit.'),
+        h('p', {}, 'Extra energy? Throw in a few more exercises. You don\'t have to log them. Sauna, cold plunge, a walk or a pickup game all count too, and none of it needs to go in the app.'))),
     h('div', { class: 'section-title' }, 'Your data'),
     h('div', { class: 'card stack' },
       h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud backup and Cloud Crew turn on when the cloud is connected. Until then, a backup file keeps your history safe.'),
@@ -880,8 +966,11 @@ function renderMe() {
         } }, 'Save backup'),
         h('button', { class: 'btn small grow', onclick: () => fileInput.click() }, 'Restore backup'), fileInput)),
     h('div', { class: 'section-title' }, 'The science'),
-    h('div', { class: 'card' }, h('p', { class: 'small muted' }, 'Every suggestion in Cloud City comes from these studies. Tap any cloud face to see why.'),
+    h('details', { class: 'card science' },
+      h('summary', {}, h('span', { class: 'grow' }, h('b', {}, `The ${Object.keys(REFS).length} studies behind Cloud City`), h('span', { class: 'small muted sci-sub' }, 'Tap to see them all')), h('span', { class: 'sci-chev', 'aria-hidden': 'true' }, '▾')),
+      h('p', { class: 'small muted', style: 'margin-top:12px' }, 'Every suggestion in Cloud City comes from these studies. Tap any cloud face to see why.'),
       evidenceKey(),
+      h('hr', { class: 'sci-break' }),
       Object.values(REFS).sort((a, b) => EVIDENCE[a.type].rank - EVIDENCE[b.type].rank).map(refItem)),
     h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
       if (confirm('Erase everything on this phone and start over?') && confirm('Really erase all workouts and history? This cannot be undone.')) { store.resetAll(); setupState = null; go('#/setup'); }

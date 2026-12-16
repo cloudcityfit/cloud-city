@@ -52,6 +52,14 @@ export const store = {
     write('bodyweight', rest);
   },
 
+  // One note per exercise (seat height, grip, how it felt). It stays with the exercise week after week.
+  noteFor(exId) { return read('notes', {})[exId] || ''; },
+  setNote(exId, text) {
+    const all = read('notes', {});
+    if (text.trim()) all[exId] = text; else delete all[exId];
+    write('notes', all);
+  },
+
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },
 
