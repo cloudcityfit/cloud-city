@@ -218,19 +218,19 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 /* Light wash over the sky so the black lettering reads (Rico): a little lighter overall, a bit more behind CLOUD CITY.
    A still overlay, so it costs the phone nothing while the sky moves. */
 #intro::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse 75% 22% at 50% 70%, rgba(236, 242, 255, .38), rgba(236, 242, 255, 0) 100%),
-    rgba(220, 232, 255, .22); }
+  background: radial-gradient(ellipse 80% 24% at 50% 70%, rgba(240, 245, 255, .5), rgba(240, 245, 255, 0) 100%),
+    rgba(226, 236, 255, .4); }
 .intro-sky { position: absolute; top: 0; bottom: 0; left: 0; width: max(calc(100vh * 300 / 446), calc(100vw + 12vh)); will-change: transform;
   background: #0b3270 url(../img/sky.jpg) center / cover no-repeat; }
 #intro.go .intro-sky { animation: skyIn .6s ease-out both, skyScroll 3.6s cubic-bezier(.25, .5, .5, 1) both; }
 .intro-hero { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; }
-/* Black cloud (img/intro-cloud.png) and the cut-out man (img/cloudman-cut.png), both made by design/make-intro-cloud.ps1.
+/* Black cumulus cloud, seed 23 (img/intro-cloud.png) and the cut-out man (img/cloudman-cut.png), both made by design/make-intro-cloud.ps1.
    It prints the man's left/top/width inside the cloud: keep those numbers in .intro-man. */
-.intro-ring { position: relative; width: min(76vw, 310px); aspect-ratio: 726 / 766; will-change: transform; }
+.intro-ring { position: relative; width: min(94vw, 380px); aspect-ratio: 941 / 834; will-change: transform; }
 .intro-cloud { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.intro-man { position: absolute; left: 8.264%; top: 10.183%; width: 82.645%; aspect-ratio: 600 / 603; will-change: transform, opacity; }
+.intro-man { position: absolute; left: 16.259%; top: 17.506%; width: 63.762%; aspect-ratio: 600 / 603; will-change: transform, opacity; }
 .intro-man img { width: 100%; height: 100%; display: block; will-change: transform; }
-.intro-sparks { position: absolute; left: 50%; top: min(39.7vw, 162px); width: 0; height: 0; }
+.intro-sparks { position: absolute; left: 48%; top: min(44.7vw, 181px); width: 0; height: 0; }
 .intro-sparks i { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; background: var(--accent); opacity: 0;
   clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
 /* CLOUD CITY lettering: flat black, exactly like Rico's art. No gold, outline or shadow. */
