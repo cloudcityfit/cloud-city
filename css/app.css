@@ -256,7 +256,15 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 
 /* Adding, removing and reordering exercises */
 .workout-tools { margin: -4px 0 10px; }
-.add-ex { margin-top: 12px; }
+.add-ex { margin-top: 12px; gap: 10px; }
+.add-ex .btn { min-width: 0; }
+.btn.dashed.danger { color: var(--down); }
+.btn.dashed.danger.on { border-style: solid; border-color: var(--down); background: rgba(255,122,122,.08); }
+.remove-tip { margin-top: 12px; text-align: center; color: var(--down); font-weight: 700; }
+.ex.removing { position: relative; border: 2px dashed var(--down); }
+.ex-pick { position: absolute; inset: 0; border: 0; border-radius: var(--radius); background: rgba(10,10,10,.55); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; }
+.ex-pick span { background: var(--down); color: #1a0d0d; font-weight: 800; font-size: 16px; padding: 10px 18px; border-radius: 999px; }
 .btn.dashed { background: none; border: 2px dashed #3a3a3a; color: var(--accent); }
 .keep-switch { margin-top: 12px; }
 .keep-switch .choice { flex: 1; min-height: 44px; }

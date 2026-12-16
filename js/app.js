@@ -511,6 +511,7 @@ function renderToday() {
 }
 
 function startWorkout(dayIdx) {
+  removeMode = false;
   const day = store.program.days[dayIdx];
   store.draft = {
     dayIdx, startedAt: new Date().toISOString(),
@@ -520,6 +521,7 @@ function startWorkout(dayIdx) {
 }
 
 // ---------- workout logging ----------
+let removeMode = false; // "Remove exercise" tapped: the next exercise tapped is the one to remove
 function renderWorkout() {
   const draft = store.draft;
   if (!draft) return go('#/today');
@@ -534,7 +536,7 @@ function renderWorkout() {
     const lastReps = last ? last.reps : [];
     const weightPh = sug.weight != null ? fmtW(sug.weight) : last && last.weight ? fmtW(last.weight) : ex.load === 'bw' ? '0' : 'lb';
     const hintCls = sug.kind === 'up' || sug.kind === 'bw-up' ? 'hint up' : sug.kind === 'down' ? 'hint down' : 'hint';
-    const el = h('div', { class: 'ex', id: 'ex-' + idx });
+    const el = h('div', { class: 'ex' + (removeMode ? ' removing' : ''), id: 'ex-' + idx });
     const markDone = () => el.classList.toggle('done', it.reps.some((r) => r !== ''));
 
     const repInputs = it.reps.map((r, si) => h('div', { class: 'cell' }, h('label', {}, `Set ${si + 1}`),
@@ -554,8 +556,8 @@ function renderWorkout() {
         h('div', { class: 'cell weight' }, h('label', {}, ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb'), weightInput)),
       h('div', { class: 'ex-actions' },
         h('a', { class: 'btn small', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to'),
-        h('button', { class: 'btn small', onclick: () => openSwap(idx) }, '🔁 Swap'),
-        h('button', { class: 'btn small', 'aria-label': `Remove ${ex.name}`, onclick: () => openRemove(idx) }, '✕ Remove'))].flat(Infinity).filter(Boolean));
+        h('button', { class: 'btn small', onclick: () => openSwap(idx) }, '🔁 Swap')),
+      removeMode ? h('button', { class: 'ex-pick', 'aria-label': `Remove ${ex.name}`, onclick: () => openRemove(idx) }, h('span', {}, '✕ Remove')) : null].flat(Infinity).filter(Boolean));
     markDone();
     return el;
   };
@@ -594,7 +596,7 @@ function renderWorkout() {
     const remove = (fromPlan) => {
       draft.items.splice(idx, 1); save();
       if (fromPlan) { const p = store.program; p.days[draft.dayIdx].items = p.days[draft.dayIdx].items.filter((x) => x.exId !== it.exId); store.program = p; }
-      close(); toast(`Removed ${name}`); renderWorkout();
+      removeMode = false; close(); toast(`Removed ${name}`); renderWorkout();
     };
     const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, `Remove ${name}?`),
       it.reps.some((r) => r !== '') ? h('p', { class: 'small muted', style: 'margin-top:6px' }, 'The sets you typed for it will be lost.') : null,
@@ -666,7 +668,11 @@ function renderWorkout() {
     h('div', { class: 'row between workout-tools' }, h('span', { class: 'small muted' }, `${draft.items.length} exercise${draft.items.length === 1 ? '' : 's'}`),
       draft.items.length > 1 ? h('button', { class: 'btn small', onclick: openReorder }, '↕ Reorder') : null),
     draft.items.map(card),
-    h('button', { class: 'btn block dashed add-ex', onclick: openAdd }, '+ Add exercise'),
+    removeMode ? h('p', { class: 'remove-tip' }, 'Tap the exercise you want to remove.') : null,
+    h('div', { class: 'row add-ex' },
+      h('button', { class: 'btn dashed grow', onclick: () => { removeMode = false; openAdd(); } }, '+ Add exercise'),
+      draft.items.length ? h('button', { class: 'btn dashed danger grow' + (removeMode ? ' on' : ''), 'aria-pressed': String(removeMode),
+        onclick: () => { removeMode = !removeMode; renderWorkout(); } }, removeMode ? 'Done' : '− Remove exercise') : null),
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: finish }, 'Finish workout'))),
   ]);
 }
