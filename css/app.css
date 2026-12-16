@@ -215,12 +215,15 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 #intro:not(.go) .intro-sky, #intro:not(.go) .intro-hero { visibility: hidden; }
 #intro.go { animation: introOut .5s ease-in 3s forwards; }
 #intro.skip, #intro.go.skip { animation: introOut .2s ease-in forwards; }
+/* Light wash over the sky so the black lettering reads (Rico): a little lighter overall, a bit more behind CLOUD CITY.
+   A still overlay, so it costs the phone nothing while the sky moves. */
 #intro::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(circle at 50% 44%, transparent 30%, rgba(0, 10, 40, .4) 100%); }
+  background: radial-gradient(ellipse 75% 22% at 50% 70%, rgba(236, 242, 255, .38), rgba(236, 242, 255, 0) 100%),
+    rgba(220, 232, 255, .22); }
 .intro-sky { position: absolute; top: 0; bottom: 0; left: 0; width: max(calc(100vh * 300 / 446), calc(100vw + 12vh)); will-change: transform;
   background: #0b3270 url(../img/sky.jpg) center / cover no-repeat; }
 #intro.go .intro-sky { animation: skyIn .6s ease-out both, skyScroll 3.6s cubic-bezier(.25, .5, .5, 1) both; }
-.intro-hero { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+.intro-hero { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; }
 /* Black cloud (img/intro-cloud.png) and the cut-out man (img/cloudman-cut.png), both made by design/make-intro-cloud.ps1.
    It prints the man's left/top/width inside the cloud: keep those numbers in .intro-man. */
 .intro-ring { position: relative; width: min(76vw, 310px); aspect-ratio: 726 / 766; will-change: transform; }
