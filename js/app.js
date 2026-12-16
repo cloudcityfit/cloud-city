@@ -444,6 +444,9 @@ function renderSetup() {
         h('input', { class: 'field', style: 'margin-top:8px', inputmode: 'numeric', placeholder: 'e.g. 50', value: d.dumbbellMax || '',
           oninput: (e) => { d.dumbbellMax = e.target.value.replace(/\D/g, ''); } })) : null,
       h('p', { class: 'small muted', style: 'margin-top:16px' }, 'No equipment at all? That works too: you get a bodyweight plan.'),
+      // Without anything to pull on, the back and biceps get no work. Say so, and name the cheap fixes.
+      [...SLOTS.hpull.list, ...SLOTS.vpull.list].some((id) => EX[id].needs.every(has)) ? null
+        : h('p', { class: 'small', style: 'margin-top:8px;color:var(--accent)' }, 'Heads up: nothing here trains your back. Resistance bands (about $20) or a sturdy table for rows fixes that.'),
       h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: finishSetup }, 'Build my program')))];
   }
   mount(body, { view: 'setup-' + s.step });
@@ -587,7 +590,7 @@ function renderWorkout() {
 
   const markFinished = (it, idx, weightInput) => {
     const ex = EX[it.exId];
-    if (it.reps.some((r) => r !== '') && it.weight === '' && ex.load !== 'bw') {
+    if (it.reps.some((r) => r !== '') && it.weight === '' && ex.load !== 'bw' && ex.load !== 'band') {
       weightInput.classList.add('error'); weightInput.focus(); toast(`Add the weight for ${ex.name}`); return;
     }
     const r = document.querySelector(`#ex-${idx} .done-btn`)?.getBoundingClientRect();
@@ -643,8 +646,8 @@ function renderWorkout() {
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
       last ? h('div', { class: 'hint' }, `Last time: ${last.weight ? fmtW(last.weight) + ' lb × ' : ''}${last.reps.filter(Boolean).join(', ')}${last.weight ? '' : ' reps'}`) : null,
       h('div', { class: hintCls }, sug.text),
-      h('div', { class: 'log' }, repInputs, h('div', { class: 'sep' }),
-        h('div', { class: 'cell weight' }, h('label', {}, ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb'), weightInput)),
+      h('div', { class: 'log' }, repInputs, ex.load === 'band' ? null : [h('div', { class: 'sep' }),
+        h('div', { class: 'cell weight' }, h('label', {}, ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb'), weightInput)]),
       h('div', { class: 'ex-tools' },
         h('a', { class: 'btn', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to'),
         h('button', { class: 'btn', onclick: () => openSwap(idx) }, '🔁 Swap'),
@@ -732,7 +735,7 @@ function renderWorkout() {
       if (!reps.some((r) => r > 0)) return;
       const ex = EX[it.exId];
       let weight = it.weight === '' ? null : Number(it.weight);
-      if (weight == null) { if (ex.load === 'bw') weight = 0; else if (!missing) missing = idx; }
+      if (weight == null) { if (ex.load === 'bw' || ex.load === 'band') weight = 0; else if (!missing) missing = idx; }
       entries.push({ exId: it.exId, slot: it.slot, weight, reps, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh });
     });
     if (missing != null) {
@@ -867,7 +870,7 @@ function renderLift(exId) {
   const hist = history(exId, workouts);
   const best = allTimeBest(exId, workouts);
   const entries = workouts.flatMap((w) => w.entries.filter((e) => e.exId === exId).map((e) => ({ ...e, date: w.date }))).reverse();
-  const bw = ex.load === 'bw' && hist.every((x) => !x.best.weight);
+  const bw = (ex.load === 'bw' || ex.load === 'band') && hist.every((x) => !x.best.weight);
   mount([
     topbar(ex.name, '#/progress'),
     h('div', { class: 'card' },

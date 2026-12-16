@@ -59,6 +59,8 @@ export function suggestion(item, workouts, profile = {}) {
   const last = lastEntry(item.exId, workouts);
   const lo = item.repLow, hi = item.repHigh;
   if (!last) {
+    if (ex.load === 'band') return { weight: null, kind: 'first', text: `First time: pick a band you could do ${lo}–${hi} reps with, stopping 1–3 reps before you can't do another.` };
+    if (ex.load === 'bw') return { weight: null, kind: 'first', text: `First time: aim for ${lo}–${hi} reps, stopping 1–3 reps before you can't do another.` };
     return { weight: null, kind: 'first', text: `First time: pick a weight you could do ${lo}–${hi} reps with, stopping 1–3 reps before you can't do another.` };
   }
   const reps = (last.reps || []).filter((r) => r > 0);
@@ -67,6 +69,9 @@ export function suggestion(item, workouts, profile = {}) {
   const belowCount = reps.filter((r) => r < lo).length;
 
   if (allTop) {
+    if (ex.load === 'band') {
+      return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set. Ready for harder: use a stronger band, or stand farther from where it's tied.` };
+    }
     if (ex.load === 'bw' && !w) {
       return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set. Ready for harder: hold a weight, or use 🔁 Swap for a tougher version.` };
     }

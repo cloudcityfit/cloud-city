@@ -6,19 +6,19 @@ import { EX, SLOTS } from '../data/exercises.js';
 // Day templates: slots in priority order. Lower-priority slots are dropped first when time is short.
 // 'HINGE_MAIN' becomes a deadlift for the strength goal and a Romanian deadlift otherwise.
 const DAY = {
-  fullA: { focus: 'Full body', slots: ['squat', 'hpush', 'vpull', 'hinge', 'lateral', 'biceps', 'triceps', 'calves', 'core'] },
-  fullB: { focus: 'Full body', slots: ['HINGE_MAIN', 'vpush', 'hpull', 'squat2', 'incline', 'hamIso', 'triceps2', 'biceps2', 'core'] },
-  fullC: { focus: 'Full body', slots: ['squat', 'incline', 'vpull', 'glute', 'hpull', 'rearDelt', 'quadIso', 'biceps', 'triceps'] },
-  upperA: { focus: 'Upper body', slots: ['hpush', 'vpull', 'vpush', 'hpull', 'lateral', 'triceps', 'biceps', 'rearDelt'] },
-  upperB: { focus: 'Upper body', slots: ['vpush', 'hpull', 'incline', 'vpull', 'lateral', 'biceps2', 'triceps2', 'rearDelt'] },
-  lowerA: { focus: 'Lower body', slots: ['squat', 'hinge', 'quadIso', 'hamIso', 'calves', 'core'] },
-  lowerB: { focus: 'Lower body', slots: ['HINGE_MAIN', 'squat2', 'hamIso', 'glute', 'calves', 'core'] },
-  pushA: { focus: 'Push (chest, shoulders, triceps)', slots: ['hpush', 'vpush', 'incline', 'lateral', 'triceps', 'triceps2'] },
-  pushB: { focus: 'Push (chest, shoulders, triceps)', slots: ['vpush', 'incline', 'hpush', 'lateral', 'triceps2', 'triceps'] },
-  pullA: { focus: 'Pull (back, biceps)', slots: ['vpull', 'hpull', 'rearDelt', 'biceps', 'biceps2', 'core'] },
-  pullB: { focus: 'Pull (back, biceps)', slots: ['hpull', 'vpull', 'rearDelt', 'biceps2', 'biceps', 'core'] },
-  legsA: { focus: 'Legs', slots: ['squat', 'hinge', 'squat2', 'hamIso', 'quadIso', 'calves'] },
-  legsB: { focus: 'Legs', slots: ['HINGE_MAIN', 'squat2', 'glute', 'quadIso', 'hamIso', 'calves'] },
+  fullA: { focus: 'Full body', slots: ['squat', 'hpush', 'vpull', 'hinge', 'lateral', 'biceps', 'triceps', 'core', 'neck', 'calves'] },
+  fullB: { focus: 'Full body', slots: ['HINGE_MAIN', 'vpush', 'hpull', 'squat2', 'incline', 'hamIso', 'triceps2', 'biceps2', 'core', 'neck2', 'rearDelt2'] },
+  fullC: { focus: 'Full body', slots: ['squat', 'incline', 'vpull', 'glute', 'hpull', 'rearDelt', 'quadIso', 'biceps', 'triceps', 'core2', 'neck'] },
+  upperA: { focus: 'Upper body', slots: ['hpush', 'vpull', 'vpush', 'hpull', 'lateral', 'triceps', 'biceps', 'rearDelt', 'core', 'neck', 'rearDelt2'] },
+  upperB: { focus: 'Upper body', slots: ['vpush', 'hpull', 'incline', 'vpull', 'lateral', 'biceps2', 'triceps2', 'rearDelt', 'core2', 'neck2', 'rearDelt2'] },
+  lowerA: { focus: 'Lower body', slots: ['squat', 'hinge', 'quadIso', 'hamIso', 'calves', 'core', 'neck2'] },
+  lowerB: { focus: 'Lower body', slots: ['HINGE_MAIN', 'squat2', 'hamIso', 'glute', 'calves', 'core2', 'neck2'] },
+  pushA: { focus: 'Push (chest, shoulders, triceps)', slots: ['hpush', 'vpush', 'incline', 'lateral', 'triceps', 'triceps2', 'core2', 'neck'] },
+  pushB: { focus: 'Push (chest, shoulders, triceps)', slots: ['vpush', 'incline', 'hpush', 'lateral', 'triceps2', 'triceps', 'core2', 'neck'] },
+  pullA: { focus: 'Pull (back, biceps)', slots: ['vpull', 'hpull', 'rearDelt', 'biceps', 'biceps2', 'core', 'neck2', 'rearDelt2'] },
+  pullB: { focus: 'Pull (back, biceps)', slots: ['hpull', 'vpull', 'rearDelt', 'biceps2', 'biceps', 'core', 'neck2', 'rearDelt2'] },
+  legsA: { focus: 'Legs', slots: ['squat', 'hinge', 'squat2', 'hamIso', 'quadIso', 'calves', 'core', 'neck2'] },
+  legsB: { focus: 'Legs', slots: ['HINGE_MAIN', 'squat2', 'glute', 'quadIso', 'hamIso', 'calves', 'core2'] },
 };
 
 // Every muscle gets trained about twice a week whatever the number of days.
@@ -47,12 +47,14 @@ export function isAvailable(ex, profile) {
 
 // role: 'main' (first big lift of the day, strength goal only), 'compound', 'iso'
 export function repRange(ex, goal, role) {
+  if (ex.strain.includes('neck')) return [15, 20]; // neck work stays light: higher reps, slow and controlled
   if (goal === 'health') {
     // Staying healthy: moderate weights, a little lighter and kinder to joints.
     if (ex.kind === 'i') return [12, 15];
     if (ex.load === 'bw') return [8, 15];
     return [8, 12];
   }
+  if (ex.load === 'band') return [10, 15];
   if (goal === 'strength' && role === 'main') return [3, 6];
   if (goal === 'strength' && role === 'second') return [5, 8];
   if (ex.load === 'bw' && ex.kind === 'c') return [6, 15];
@@ -184,5 +186,5 @@ export function weeklySets(program) {
 
 export const MUSCLE_NAMES = {
   quads: 'front thighs', hamstrings: 'back thighs', glutes: 'glutes', chest: 'chest', back: 'back',
-  shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', calves: 'calves', abs: 'abs',
+  shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', calves: 'calves', abs: 'abs', neck: 'neck',
 };

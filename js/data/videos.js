@@ -61,4 +61,34 @@ export const VIDEOS = {
   cableCrunch: 'https://www.youtube.com/shorts/dkGwcfo9zto', // How To: Cable Crunch | Form Tutorial — Kade Howell
   hangingKneeRaise: 'https://www.youtube.com/shorts/155cGWBbWEA', // STOP Doing Hanging Ab Raises Like This! — ATHLEAN-X
   deadBug: 'https://www.youtube.com/shorts/vgufDyLHcIE', // STOP Doing DEAD BUG Ab Workout Like This! — Squat University
+  // Bodyweight, band and table-row exercises (added 2026-12-16)
+  bwSquat: 'https://www.youtube.com/shorts/3fl7uYmiMVw', // Bodyweight Squat — Girls Gone Strong
+  reverseLunge: 'https://www.youtube.com/shorts/WZ7Vm7zeQh8', // Alternating Bodyweight Reverse Lunge — Girls Gone Strong
+  stepUp: 'https://www.youtube.com/shorts/ZR2ax3aPdcI', // Low Step Up — Girls Gone Strong
+  slGluteBridge: 'https://www.youtube.com/shorts/V1NKta2znwU', // Single-leg Bodyweight Glute Bridge — Girls Gone Strong
+  slRdl: 'https://www.youtube.com/shorts/P6LVXX5iv5Q', // Supported Single-Leg Romanian Deadlift — Girls Gone Strong
+  slidingLegCurl: 'https://www.youtube.com/shorts/TtCGepVWDQc', // Towel Hamstring Curl — Girls Gone Strong
+  declinePushUp: 'https://www.youtube.com/shorts/t2njUaGT3O8', // Decline Push-up — Girls Gone Strong
+  diamondPushUp: 'https://www.youtube.com/shorts/PPTj-MW2tcs', // How to Do the Perfect Diamond Push-Up — Andrew Kwong (DeltaBolic)
+  chairDip: 'https://www.youtube.com/shorts/4ua3MzaU0QU', // The PERFECT Bench Dip — Andrew Kwong (DeltaBolic)
+  proneYRaise: 'https://www.youtube.com/shorts/7pQxjvWmd78', // Prone Y Raise — Evolutio Sports Physio Richmond
+  slCalfRaise: 'https://www.youtube.com/shorts/HJLQpozaIHk', // Single Leg Calf Raise — Evolutio Sports Physio Richmond
+  reverseCrunch: 'https://www.youtube.com/shorts/G5hXEeeIGnc', // Lower abs (reverse crunch) — Jeremy Ethier Shorts
+  bandRow: 'https://www.youtube.com/shorts/SAdotqw5mGM', // Seated Band Row With Coaching — Girls Gone Strong
+  bandPulldown: 'https://www.youtube.com/shorts/2sVvyP6hig8', // Lat Pull-Down with Band — Girls Gone Strong
+  bandCurl: 'https://www.youtube.com/shorts/NJfRyrAAwoY', // Band Bicep Curls — Evolutio Sports Physio Richmond
+  bandPushdown: 'https://www.youtube.com/shorts/6d5j6CcXkx0', // Seated Band Triceps Press Down — Girls Gone Strong
+  bandLatRaise: 'https://www.youtube.com/shorts/Asjx-pGUQRc', // Band Lateral Raise — Evolutio Sports Physio Richmond
+  bandPullApart: 'https://www.youtube.com/shorts/xQeZLkaHapo', // Band Pull Apart — Evolutio Sports Physio Richmond
+  invertedRow: 'https://www.youtube.com/shorts/FYBFEZs4VWo', // Inverted Row — Girls Gone Strong
+  doorwayRow: 'https://www.youtube.com/shorts/o-23DJeFOXw', // Doorframe Rows — Grow Performance & Rehabilitation
+  proneWPull: 'https://www.youtube.com/shorts/KQCickllUxU', // Prone W pulls — Fit Family Physical Therapy
+  reverseSnowAngel: 'https://www.youtube.com/shorts/gfdkQcjRjHI', // Reverse Snow Angels — Impact Physical Therapy
+  superman: 'https://www.youtube.com/shorts/ZH0FS5Gp_eg', // Superman exercise — Fit Family Physical Therapy
+  doorwayCurl: 'https://www.youtube.com/shorts/gQZc64_fljA', // Doorway Bicep Curls — Tuscaloosa Fitness (Jake Barnett, CSCS)
+  neckCurl: 'https://www.youtube.com/shorts/I7qzn8oMHcw', // Supine Neck Flexion — AMBIT Health and Performance
+  neckExtension: 'https://www.youtube.com/shorts/NfAT1cChMww', // Prone Neck Extension — Evolutio Sports Physio Richmond
+  bicycleCrunch: 'https://www.youtube.com/shorts/NWzlS1Lp1e8', // How to do Bicycle Crunches Properly — TylerPath
+  legRaise: 'https://www.youtube.com/shorts/5uB0KaoCF9w', // Lying Leg Raise mistake vs. right way — Andrew Kwong (DeltaBolic)
+  nordicCurl: 'https://www.youtube.com/shorts/DAwJCKwMUIg', // BEST Way To Do Nordic Hamstring Curls — Squat University
 };
