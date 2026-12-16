@@ -426,7 +426,6 @@ function renderPlan(isNew) {
   const goalName = GOALS.find((g) => g.id === p.goal)?.name;
   mount([
     topbar(isNew ? 'Your program' : 'My plan', isNew ? () => (sessionStorage.getItem('cc:fromSetup') ? window.history.back() : go('#/setup/5')) : '#/me'),
-    isNew ? h('p', { class: 'small muted', style: 'margin:-6px 0 14px' }, 'Want to change an answer? Tap Back. Your answers are kept.') : null,
     isNew ? h('div', { class: 'hello', style: 'margin-bottom:16px' }, h('img', { src: 'img/cloudman-stand.png', alt: '' }),
       h('div', {}, h('h2', {}, `Ready, ${profile.name}!`), h('p', { class: 'muted small' }, 'Built from your answers and today\'s best research. Tap a cloud to see why.'))) : null,
     h('div', { class: 'card stack' },
