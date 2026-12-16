@@ -139,6 +139,14 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 .ex-actions { display: flex; gap: 8px; margin-top: 12px; }
 .ex-actions .btn { flex: 1; }
 .ex.done { border-color: #2f4a37; }
+.done-btn { color: var(--up); }
+.check { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--up); color: #0b1a10; font-size: 13px; font-weight: 900; flex: none; }
+.ex.collapsed { padding: 0; border-color: #2f4a37; }
+.ex-fold { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.ex-fold .check { width: 28px; height: 28px; font-size: 16px; }
+.ex-fold .ex-name { display: block; font-size: 16px; }
+.fold-sum { display: block; margin-top: 2px; }
 
 .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, #000 70%, rgba(0,0,0,0)); z-index: 5; }

@@ -529,7 +529,33 @@ function renderWorkout() {
   const day = program.days[draft.dayIdx];
   const save = () => { store.draft = draft; };
 
+  const pickOverlay = (ex, idx) => (removeMode ? h('button', { class: 'ex-pick', 'aria-label': `Remove ${ex.name}`, onclick: () => openRemove(idx) }, h('span', {}, '✕ Remove')) : null);
+
+  // A finished exercise folds down to one line for the rest of the workout; tap it to open it again.
+  const collapsedCard = (it, idx) => {
+    const ex = EX[it.exId];
+    const reps = it.reps.filter((r) => r !== '');
+    const summary = !reps.length ? 'Skipped' : it.weight !== '' && Number(it.weight) > 0 ? `${fmtW(Number(it.weight))} lb × ${reps.join(', ')}` : `${reps.join(', ')} reps`;
+    return h('div', { class: 'ex collapsed' + (removeMode ? ' removing' : ''), id: 'ex-' + idx },
+      h('button', { class: 'ex-fold', 'aria-label': `${ex.name}, done. Tap to open.`, onclick: () => { it.collapsed = false; save(); renderWorkout(); document.getElementById('ex-' + idx)?.scrollIntoView({ block: 'center' }); } },
+        h('span', { class: 'check' }, '✓'),
+        h('span', { class: 'grow' }, h('span', { class: 'ex-name' }, ex.name), h('span', { class: 'small muted fold-sum' }, summary)),
+        h('span', { class: 'small muted' }, 'Edit')),
+      pickOverlay(ex, idx));
+  };
+
+  const markFinished = (it, idx, weightInput) => {
+    const ex = EX[it.exId];
+    if (it.reps.some((r) => r !== '') && it.weight === '' && ex.load !== 'bw') {
+      weightInput.classList.add('error'); weightInput.focus(); toast(`Add the weight for ${ex.name}`); return;
+    }
+    it.collapsed = true; save(); renderWorkout();
+    const next = draft.items.findIndex((x, i) => i > idx && !x.collapsed);
+    if (next >= 0) document.getElementById('ex-' + next)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const card = (it, idx) => {
+    if (it.collapsed) return collapsedCard(it, idx);
     const ex = EX[it.exId];
     const sug = suggestion(it, workouts, profile);
     const last = lastEntry(it.exId, workouts);
@@ -556,8 +582,9 @@ function renderWorkout() {
         h('div', { class: 'cell weight' }, h('label', {}, ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb'), weightInput)),
       h('div', { class: 'ex-actions' },
         h('a', { class: 'btn small', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to'),
-        h('button', { class: 'btn small', onclick: () => openSwap(idx) }, '🔁 Swap')),
-      removeMode ? h('button', { class: 'ex-pick', 'aria-label': `Remove ${ex.name}`, onclick: () => openRemove(idx) }, h('span', {}, '✕ Remove')) : null].flat(Infinity).filter(Boolean));
+        h('button', { class: 'btn small', onclick: () => openSwap(idx) }, '🔁 Swap'),
+        h('button', { class: 'btn small done-btn', onclick: () => markFinished(it, idx, weightInput) }, h('span', { class: 'check' }, '✓'), ' Done')),
+      pickOverlay(ex, idx)].flat(Infinity).filter(Boolean));
     markDone();
     return el;
   };
@@ -642,6 +669,7 @@ function renderWorkout() {
       entries.push({ exId: it.exId, slot: it.slot, weight, reps, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh });
     });
     if (missing != null) {
+      if (draft.items[missing].collapsed) { draft.items[missing].collapsed = false; save(); renderWorkout(); }
       const el = document.querySelector(`#ex-${missing} .weight input`);
       el.classList.add('error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus();
       toast(`Add the weight for ${EX[draft.items[missing].exId].name}`);
