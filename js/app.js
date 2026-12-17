@@ -97,6 +97,34 @@ function celebrate() {
   setTimeout(() => cloudBurst(W / 2, H * 0.3, 2.4), shots * 230 + 150);
 }
 
+// Finish-workout video: one short cloud man clip, picked at random, plays full screen.
+// Tap anywhere to skip. The sound is mixed quiet so it never blasts over someone's music.
+// If the clip can't play (offline, slow signal, blocked), the cloud rush runs instead.
+const FINISH_VIDEOS = ['video/finish-powerup.mp4', 'video/finish-katana.mp4', 'video/finish-jungle.mp4'];
+function finishVideo(onDone) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return onDone();
+  const vid = h('video', { src: FINISH_VIDEOS[Math.floor(Math.random() * FINISH_VIDEOS.length)], playsinline: '', preload: 'auto' });
+  vid.playsInline = true;
+  const layer = h('div', { class: 'finish-video', role: 'button', 'aria-label': 'Skip video' }, vid, h('div', { class: 'skip-hint' }, 'Tap to skip'));
+  document.body.append(layer);
+  let started = false, finished = false;
+  const fallback = () => { if (finished) return; finished = true; vid.pause(); layer.remove(); cloudRush(onDone); };
+  const end = () => {
+    if (finished) return;
+    finished = true;
+    vid.pause();
+    onDone(); // the next screen draws underneath, then the video fades away
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-out', fill: 'forwards' }).onfinish = () => layer.remove();
+  };
+  layer.addEventListener('click', () => (started ? end() : fallback()));
+  vid.addEventListener('playing', () => { started = true; });
+  vid.addEventListener('ended', end);
+  vid.addEventListener('error', () => (started ? end() : fallback()));
+  setTimeout(() => { if (!started) fallback(); }, 3000); // still loading after 3 s: don't keep them waiting
+  // Phones may refuse sound without a fresh tap; then play it muted rather than not at all.
+  vid.play().catch(() => { vid.muted = true; return vid.play(); }).catch(fallback);
+}
+
 function fmtDate(iso, opts = { weekday: 'short', month: 'short', day: 'numeric' }) {
   return new Date(iso).toLocaleDateString(undefined, opts);
 }
@@ -891,7 +919,7 @@ function renderWorkout() {
     sessionStorage.setItem('cc:lastBests', JSON.stringify(newBests(workout, before)));
     syncCrew().catch(() => {}); // the crew sees it next time they look; no waiting here
     sessionStorage.setItem('cc:celebrate', '1');
-    cloudRush(() => go('#/done/' + workout.id));
+    finishVideo(() => go('#/done/' + workout.id));
   };
 
   mount([
