@@ -47,15 +47,15 @@ function toast(msg) {
 
 // Little cloud fireworks from (x, y) on screen: puffs and gold sparks fly out and fade.
 // Only transform and opacity animate, so it stays smooth on phones.
-function cloudBurst(x, y) {
+function cloudBurst(x, y, size = 1) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const box = h('div', { class: 'burst', 'aria-hidden': 'true', style: `left:${x}px;top:${y}px` });
   const n = 14;
   for (let i = 0; i < n; i++) {
     const cloud = i % 2 === 0;
     const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-    const d = (cloud ? 70 : 95) + Math.random() * 45;
-    const s = cloud ? 0.8 + Math.random() * 0.6 : 0.6 + Math.random() * 0.6;
+    const d = ((cloud ? 70 : 95) + Math.random() * 45) * size;
+    const s = (cloud ? 0.8 + Math.random() * 0.6 : 0.6 + Math.random() * 0.6) * Math.sqrt(size);
     const p = h('i', { class: cloud ? 'puff' : 'spark' });
     box.append(p);
     p.animate([
@@ -67,23 +67,34 @@ function cloudBurst(x, y) {
   // A few flexed arms in the mix (left-side ones are mirrored so they flex outward).
   for (let i = 0; i < 4; i++) {
     const a = ((i + 0.5) / 4) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-    const d = 85 + Math.random() * 30;
+    const d = (85 + Math.random() * 30) * size;
     const flip = Math.cos(a) < 0 ? -1 : 1;
     const tilt = (Math.random() - 0.5) * 30;
     const p = h('i', { class: 'flex' }, '💪');
     box.append(p);
     p.animate([
       { transform: `translate(-50%,-50%) scale(${0.2 * flip}, .2) rotate(0deg)`, opacity: 1, easing: 'cubic-bezier(.2,1.4,.4,1)' },
-      { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.8}px), calc(-50% + ${Math.sin(a) * d * 0.8}px)) scale(${1.15 * flip}, 1.15) rotate(${tilt}deg)`, opacity: 1, offset: 0.6, easing: 'ease-in' },
-      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 16}px)) scale(${0.9 * flip}, .9) rotate(${tilt}deg)`, opacity: 0 },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.8}px), calc(-50% + ${Math.sin(a) * d * 0.8}px)) scale(${1.15 * Math.sqrt(size) * flip}, ${1.15 * Math.sqrt(size)}) rotate(${tilt}deg)`, opacity: 1, offset: 0.6, easing: 'ease-in' },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 16}px)) scale(${0.9 * Math.sqrt(size) * flip}, ${0.9 * Math.sqrt(size)}) rotate(${tilt}deg)`, opacity: 0 },
     ], { duration: 950 + Math.random() * 200, fill: 'forwards' });
   }
   const ring = h('i', { class: 'pop' });
   box.prepend(ring);
-  ring.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0.9 }, { transform: 'translate(-50%,-50%) scale(2.4)', opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' });
+  ring.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0.9 }, { transform: `translate(-50%,-50%) scale(${2.4 * size})`, opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' });
   document.body.append(box);
   navigator.vibrate?.(15);
   setTimeout(() => box.remove(), 1300);
+}
+
+// The big finish: a fireworks show of cloud bursts all over the screen, ending with one huge one.
+function celebrate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const W = innerWidth, H = innerHeight;
+  const shots = 8;
+  for (let i = 0; i < shots; i++) {
+    setTimeout(() => cloudBurst(W * (0.15 + Math.random() * 0.7), H * (0.12 + Math.random() * 0.5), 1.2 + Math.random() * 0.7), i * 230 + Math.random() * 90);
+  }
+  setTimeout(() => cloudBurst(W / 2, H * 0.3, 2.4), shots * 230 + 150);
 }
 
 function fmtDate(iso, opts = { weekday: 'short', month: 'short', day: 'numeric' }) {
@@ -879,7 +890,8 @@ function renderWorkout() {
     store.draft = null;
     sessionStorage.setItem('cc:lastBests', JSON.stringify(newBests(workout, before)));
     syncCrew().catch(() => {}); // the crew sees it next time they look; no waiting here
-    go('#/done/' + workout.id);
+    sessionStorage.setItem('cc:celebrate', '1');
+    cloudRush(() => go('#/done/' + workout.id));
   };
 
   mount([
@@ -908,8 +920,11 @@ function renderDone(id) {
   if (!w) return go('#/today');
   const bests = JSON.parse(sessionStorage.getItem('cc:lastBests') || '[]').filter((b) => b.prev); // first-ever numbers are not "new bests"
   const wk = weekly(workouts, program.daysPerWeek);
+  const party = sessionStorage.getItem('cc:celebrate') === '1';
+  sessionStorage.removeItem('cc:celebrate');
+  if (party) setTimeout(celebrate, 650); // starts as the clouds clear
   mount([
-    h('img', { class: 'mascot', src: 'img/cloudman-flex.png', alt: 'Cloud man flexing', style: 'max-width:64%;margin:12px auto 8px' }),
+    h('img', { class: 'mascot' + (party ? ' pop-in' : ''), src: 'img/cloudman-flex.png', alt: 'Cloud man flexing', style: 'max-width:64%;margin:12px auto 8px' }),
     h('h1', { class: 'center' }, `Nice work, ${profile.name}!`),
     h('p', { class: 'center muted', style: 'margin-top:6px' }, `${w.dayName} saved.`),
     h('div', { class: 'card', style: 'margin-top:18px' },
@@ -1149,8 +1164,10 @@ function renderCrew() {
         cs.length ? h('span', { class: 'small muted' }, own ? `💪 ${who}` : who) : null));
   };
 
+  const head = topbar('Cloud Crew');
+  head.append(h('img', { class: 'crew-top', src: 'img/crew-handshake.png', alt: '' }));
   mount([
-    topbar('Cloud Crew'),
+    head,
     status, codeCard,
     h('div', { class: 'section-title' }, "This week's board"),
     h('div', { class: 'card' },

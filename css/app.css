@@ -362,3 +362,16 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .crew-cheers { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .crew-cheers:empty { display: none; }
 .btn.cheer.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* the two cloud men beside the Cloud Crew title once you've joined */
+.topbar .crew-top { width: 120px; height: auto; margin: -8px -4px -8px 0; mix-blend-mode: lighten; }
+
+/* finish-workout celebration: the cloud man bursts in, then flexes */
+.pop-in { animation: pop-in 900ms cubic-bezier(.2,1.5,.4,1) 450ms both; }
+@keyframes pop-in {
+  0% { transform: scale(.2) rotate(-12deg); opacity: 0; }
+  60% { transform: scale(1.12) rotate(4deg); opacity: 1; }
+  80% { transform: scale(.96) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .pop-in { animation: none; } }
