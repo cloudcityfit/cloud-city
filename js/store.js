@@ -1,5 +1,5 @@
 // Local-first storage. Everything saves on the phone first, so workouts never wait on the internet.
-// The cloud sync (sign-in + Cloud Crew) plugs in here later: every record carries an id and updatedAt.
+// Cloud Crew (js/crew.js) shares only workout summaries; every record carries an id and updatedAt.
 const PREFIX = 'cc:v1:';
 
 function read(key, fallback) {
@@ -71,6 +71,12 @@ export const store = {
   // Crew code for the photo helper (Rico hands it out).
   get crewCode() { return read('crewCode', ''); },
   set crewCode(v) { write('crewCode', v); },
+
+  // Cloud Crew: this phone's member id and secret token (from joining), and the last crew feed seen.
+  get crewMember() { return read('crewMember', null); },
+  set crewMember(v) { if (v) write('crewMember', v); else localStorage.removeItem(PREFIX + 'crewMember'); },
+  get crewFeed() { return read('crewFeed', null); },
+  set crewFeed(v) { if (v) write('crewFeed', v); else localStorage.removeItem(PREFIX + 'crewFeed'); },
 
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },

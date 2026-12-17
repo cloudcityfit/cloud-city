@@ -24,6 +24,8 @@ export const EQUIPMENT = [
   { id: 'hackSquat', name: 'Hack squat machine' },
   { id: 'legCurl', name: 'Leg curl machine' },
   { id: 'legExtension', name: 'Leg extension machine' },
+  { id: 'backExtBench', name: 'Back extension bench (45° or Roman chair)' },
+  { id: 'lowBackMachine', name: 'Lower back machine (seated)' },
   { id: 'smith', name: 'Smith machine' },
   { id: 'pullupBar', name: 'Pull-up bar' },
   { id: 'dipStation', name: 'Dip bars' },
@@ -68,6 +70,10 @@ export const EXERCISES = [
   E('slGluteBridge', 'Single-leg glute bridge', [], [], 'c', 'bw', true),
   E('slRdl', 'Single-leg Romanian deadlift', [], ['lowerBack'], 'c', 'bw', true),
   E('superman', 'Superman', [], ['lowerBack'], 'i', 'bw', true),
+
+  // Lower back on its own (hips held still so the spine does the work)
+  E('backExtension', '45° back extension', ['backExtBench'], ['lowerBack'], 'i', 'bw'),
+  E('machineBackExt', 'Lower back machine', ['lowBackMachine'], ['lowerBack'], 'i', 'mach'),
 
   // Horizontal push (chest, front shoulders, triceps)
   E('benchPress', 'Barbell bench press', ['barbell', 'bench'], ['shoulders'], 'c', 'bb'),
@@ -167,6 +173,7 @@ export const SLOTS = {
   squat2: { label: 'Legs (single-leg / machine)', muscles: ['quads', 'glutes'], list: ['legPress', 'splitSquat', 'hackSquat', 'gobletSquat', 'smithSquat', 'kbGobletSquat', 'bwSplitSquat', 'reverseLunge', 'stepUp', 'bwSquat'] },
   hingeMain: { label: 'Hips (deadlift)', muscles: ['hamstrings', 'glutes', 'back'], list: ['deadlift', 'rdl', 'dbRdl', 'kbRdl', 'hipThrust', 'cablePullThrough', 'slRdl', 'slGluteBridge', 'gluteBridge', 'superman'] },
   hinge: { label: 'Hips (hinge)', muscles: ['hamstrings', 'glutes'], list: ['rdl', 'dbRdl', 'kbRdl', 'hipThrust', 'dbHipThrust', 'cablePullThrough', 'slRdl', 'slGluteBridge', 'gluteBridge', 'superman'] },
+  lowBack: { label: 'Lower back', muscles: ['lowerBack'], list: ['backExtension', 'machineBackExt', 'superman'] },
   glute: { label: 'Glutes', muscles: ['glutes'], list: ['hipThrust', 'dbHipThrust', 'cablePullThrough', 'slGluteBridge', 'gluteBridge'] },
   hpush: { label: 'Chest press', muscles: ['chest', 'triceps'], list: ['benchPress', 'dbBench', 'machineChestPress', 'smithBench', 'pushUp', 'declinePushUp'] },
   incline: { label: 'Upper chest', muscles: ['chest', 'shoulders'], list: ['inclineDbPress', 'inclineBench', 'smithIncline', 'machineChestPress', 'cableFly', 'declinePushUp', 'pushUp'] },
@@ -219,7 +226,8 @@ export const CUSTOM_GROUPS = [
   { id: 'legPress', name: 'Legs (squat or press)', slots: ['squat', 'squat2'], kind: 'c', lower: true },
   { id: 'quadIso', name: 'Front thighs (extension)', slots: ['quadIso'], kind: 'i', lower: true },
   { id: 'hamIso', name: 'Back thighs (curl)', slots: ['hamIso'], kind: 'i', lower: true },
-  { id: 'hinge', name: 'Hips (hinge or back extension)', slots: ['hinge', 'hingeMain'], kind: 'c', lower: true },
+  { id: 'hinge', name: 'Hips (deadlift or hinge)', slots: ['hinge', 'hingeMain'], kind: 'c', lower: true },
+  { id: 'lowBack', name: 'Lower back (back extension)', slots: ['lowBack'], kind: 'i' },
   { id: 'glute', name: 'Glutes', slots: ['glute'], kind: 'c', lower: true },
   { id: 'calves', name: 'Calves', slots: ['calves'], kind: 'i', lower: true },
   { id: 'abs', name: 'Abs', slots: ['core', 'core2'], kind: 'i' },

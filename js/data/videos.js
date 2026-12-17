@@ -85,6 +85,8 @@ export const VIDEOS = {
   proneWPull: 'https://www.youtube.com/shorts/KQCickllUxU', // Prone W pulls — Fit Family Physical Therapy
   reverseSnowAngel: 'https://www.youtube.com/shorts/gfdkQcjRjHI', // Reverse Snow Angels — Impact Physical Therapy
   superman: 'https://www.youtube.com/shorts/ZH0FS5Gp_eg', // Superman exercise — Fit Family Physical Therapy
+  backExtension: 'https://www.youtube.com/shorts/upxW1WlptUE', // Back extension, rounded-back fix — TylerPath
+  machineBackExt: 'https://www.youtube.com/shorts/sRFFS-DZ3SU', // Back extension machine tutorial — KevTheTrainer
   doorwayCurl: 'https://www.youtube.com/shorts/gQZc64_fljA', // Doorway Bicep Curls — Tuscaloosa Fitness (Jake Barnett, CSCS)
   neckCurl: 'https://www.youtube.com/shorts/I7qzn8oMHcw', // Supine Neck Flexion — AMBIT Health and Performance
   neckExtension: 'https://www.youtube.com/shorts/NfAT1cChMww', // Prone Neck Extension — Evolutio Sports Physio Richmond

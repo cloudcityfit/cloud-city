@@ -26,6 +26,8 @@ export const REFS = {
   progression: { type: "single", cite: "Plotkin D et al., 2022. Progressive overload without progressing load? The effects of load or repetition progression on muscular adaptations. PeerJ.", url: "https://pubmed.ncbi.nlm.nih.gov/36199287/", finding: "Adding reps or adding weight both gave similar muscle and strength gains over 8 weeks in trained lifters." },
   protein: { type: "meta", cite: "Morton RW et al., 2018. A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength in healthy adults. Br J Sports Med.", url: "https://pubmed.ncbi.nlm.nih.gov/28698222/", finding: "Extra protein boosted muscle and strength gains from lifting, with no further muscle benefit above about 1.6 g per kg a day." },
   deficit: { type: "meta", cite: "Murphy C, Koehler K, 2022. Energy deficiency impairs resistance training gains in lean mass but not strength: a meta-analysis and meta-regression. Scand J Med Sci Sports.", url: "https://pubmed.ncbi.nlm.nih.gov/34623696/", finding: "Lifting while eating less than you burn still built strength but less muscle; deficits around 500 kcal a day stopped muscle gain." },
+  lumbarSpecific: { type: "review", cite: "Steele J, Bruce-Low S, Smith D, 2015. A review of the specificity of exercises designed for conditioning the lumbar extensors. Br J Sports Med.", url: "https://pubmed.ncbi.nlm.nih.gov/24092889/", finding: "Deadlifts, squats and back extensions all work the lower back muscles, but the hips do much of the lifting. Keeping the hips still so the spine does the moving made the lower back itself stronger." },
+  rdlLumbar: { type: "single", cite: "Fisher J, Bruce-Low S, Smith D, 2013. A randomized trial to consider the effect of Romanian deadlift exercise on the development of lumbar extension strength. Phys Ther Sport.", url: "https://pubmed.ncbi.nlm.nih.gov/23867152/", finding: "After 10 weeks, Romanian deadlifts made trained men stronger at the deadlift but not in the lower back. Training the lower back on its own made both stronger." },
   healthDose: { type: "meta", cite: "Momma H et al., 2022. Muscle-strengthening activities are associated with lower risk and mortality in major non-communicable diseases: a systematic review and meta-analysis of cohort studies. Br J Sports Med.", url: "https://pubmed.ncbi.nlm.nih.gov/35228201/", finding: "Strength training was linked to 10–17% lower risk of early death, heart disease, cancer and diabetes; the biggest benefit came at about 30–60 minutes a week." },
 };
 
@@ -45,6 +47,17 @@ export const CARDS = {
     const ex = EX[ctx.item.exId];
     const slot = SLOTS[ctx.item.slot];
     const paras = [];
+    if (ctx.item.slot === 'lowBack') {
+      const how = {
+        backExtension: 'Set the pad at your hip bones so your hips stay locked. Round down slowly, one bit of spine at a time, then curl back up until your body is straight. Don\'t arch past straight. When the top of your reps is easy, hug a plate to your chest.',
+        machineBackExt: 'Strap your hips and thighs in tight so only your lower back moves. Slow on the way back, slow on the way up.',
+        superman: 'Lie face down, squeeze your lower back to lift your chest and legs, hold for a second at the top, then lower slowly.',
+      }[ex.id];
+      paras.push('Deadlifts and Romanian deadlifts mostly train your hips. In a 10-week study they made people stronger at the deadlift but not in the lower back. Training the lower back on its own made both stronger. So your lower back gets its own exercise once a week.');
+      if (how) paras.push(how);
+      paras.push('A few hard sets a week is plenty, because your squats and deadlifts already work it too. If it\'s busy, 🔁 Swap gives you another lower back exercise.');
+      return { title: `Why ${ex.name}?`, paras, refs: ['rdlLumbar', 'lumbarSpecific'] };
+    }
     if (ex.kind === 'c') {
       paras.push(`${ex.name} works several muscles at once (${slot.muscles.map((m) => MUSCLE_NAMES[m]).join(', ')}), so you get more done per minute. That's why big lifts like this come first, while you're fresh.`);
     } else {

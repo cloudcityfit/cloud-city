@@ -355,3 +355,10 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cloud-rush { position: fixed; inset: 0; z-index: 9999; pointer-events: none; overflow: hidden; }
 .cloud-rush-sky { position: absolute; inset: 0; opacity: 0; background: linear-gradient(#2c6cb6, #6fa6dc 55%, #b9d6f1); }
 .cloud-rush-cloud { position: absolute; left: 0; will-change: transform; }
+
+/* Cloud Crew */
+.crew-post + .crew-post { margin-top: 10px; }
+.crew-title { font-weight: 700; margin-top: 4px; }
+.crew-cheers { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.crew-cheers:empty { display: none; }
+.btn.cheer.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

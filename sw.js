@@ -3,7 +3,7 @@
 const VERSION = 'cc-v1.0.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/clouds.js', 'js/store.js', 'js/engine/program.js', 'js/engine/progress.js',
+  'js/app.js', 'js/clouds.js', 'js/crew.js', 'js/store.js', 'js/engine/program.js', 'js/engine/progress.js',
   'js/data/exercises.js', 'js/data/science.js', 'js/data/videos.js',
   'img/sky.jpg', 'img/logo-cloud-city-black.png', 'img/logo-cloud-city-light.png', 'img/cloudman-glow.png', 'img/cloudman-captain.png', 'img/crew-handshake.png', 'img/cloud-face.png', 'img/cloudman-flex.png', 'img/cloudman-stand.png',
   'img/icon-192.png', 'img/icon-512.png', 'img/icon-maskable-512.png', 'img/apple-touch-icon.png',

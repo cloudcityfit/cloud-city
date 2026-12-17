@@ -4,14 +4,15 @@ import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, videoUrl, regis
 import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
+import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew } from './crew.js';
 import {
   suggestion, lastEntry, history, trend, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
-  improvementThisWeek,
+  improvementThisWeek, weekKey,
 } from './engine/progress.js';
 
-// The photo helper: a small server function that holds the Anthropic key and asks Claude what machine is in a photo.
-// Empty until the server is set up; the app then still lets people type their own exercise in.
-const PHOTO_AI_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
+// The photo helper (same Google Apps Script as Cloud Crew) holds the Anthropic key and asks Claude
+// what machine is in a photo. Set to '' to turn photo naming off; people can still type exercises in.
+const PHOTO_AI_URL = HELPER_URL;
 
 registerCustom(store.customEx);
 setTimeout(prepareClouds, 4500); // after the intro, so drawing clouds never stutters it
@@ -130,22 +131,13 @@ function shrinkImage(img, max, quality) {
 }
 
 async function identifyPhoto(dataUrl) {
-  // Plain text with no custom headers: the helper is a Google Apps Script web app,
-  // which can't answer a CORS preflight. It always answers 200; the real status is in the body.
-  const res = await fetch(PHOTO_AI_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      code: store.crewCode,
-      image: dataUrl.split(',')[1],
-      catalog: EXERCISES.filter((e) => !e.custom).map((e) => ({ id: e.id, name: e.name })),
-      groups: CUSTOM_GROUPS.map((g) => ({ id: g.id, name: g.name })),
-      loads: CUSTOM_LOADS.map((l) => ({ id: l.id, name: l.name })),
-    }),
+  const body = await callHelper({
+    image: dataUrl.split(',')[1],
+    catalog: EXERCISES.filter((e) => !e.custom).map((e) => ({ id: e.id, name: e.name })),
+    groups: CUSTOM_GROUPS.map((g) => ({ id: g.id, name: g.name })),
+    loads: CUSTOM_LOADS.map((l) => ({ id: l.id, name: l.name })),
   });
-  const body = await res.json().catch(() => ({}));
-  const status = res.ok ? (body.status || 502) : res.status;
-  if (status !== 200 || !body.result) throw Object.assign(new Error(body.error || 'Photo check failed'), { status });
+  if (!body.result) throw Object.assign(new Error('Photo check failed'), { status: 502 });
   return body.result;
 }
 
@@ -886,6 +878,7 @@ function renderWorkout() {
     store.nextDay = (draft.dayIdx + 1) % program.days.length;
     store.draft = null;
     sessionStorage.setItem('cc:lastBests', JSON.stringify(newBests(workout, before)));
+    syncCrew().catch(() => {}); // the crew sees it next time they look; no waiting here
     go('#/done/' + workout.id);
   };
 
@@ -1039,27 +1032,144 @@ function renderLog(id) {
     h('div', { class: 'card' }, w.entries.map((e) => h('div', { class: 'histrow' }, h('b', {}, EX[e.exId]?.name || e.exId),
       h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
     h('div', { class: 'center', style: 'margin-top:14px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
-      if (confirm('Delete this workout from your history? This cannot be undone.')) { store.deleteWorkout(id); go('#/progress'); }
+      if (confirm('Delete this workout from your history? This cannot be undone.')) { store.deleteWorkout(id); syncCrew().catch(() => {}); go('#/progress'); }
     } }, 'Delete this workout')),
   ], { tabs: 'progress' });
 }
 
-// ---------- Cloud Crew (placeholder until the cloud is connected) ----------
-function renderCrew() {
-  const workouts = store.workouts, program = store.program, profile = store.profile;
-  const wk = weekly(workouts, program.daysPerWeek);
-  const imp = improvementThisWeek(workouts);
+// ---------- Cloud Crew ----------
+// Workouts stay on this phone; the crew gets summaries through the helper (js/crew.js).
+let crewStatus = '';   // '' fine, 'loading', 'offline', 'code' (the crew code changed)
+let crewLastTry = 0;
+
+function crewRefresh(force = false) {
+  if (!store.crewMember || (!force && Date.now() - crewLastTry < 15000)) return;
+  crewLastTry = Date.now();
+  crewStatus = 'loading';
+  syncCrew()
+    .then(() => { crewStatus = ''; }, (e) => { crewStatus = e.status === 401 ? 'code' : 'offline'; })
+    .finally(() => { if (location.hash.startsWith('#/crew')) renderCrew(); });
+}
+
+function relDay(iso) {
+  const day = new Date(iso); day.setHours(0, 0, 0, 0);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - day) / 86400000);
+  return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : fmtDate(iso);
+}
+
+const crewArt = () => h('img', { class: 'crew-art', src: 'img/crew-handshake.png', alt: 'Two cloud men clasping hands in an epic arm-wrestle handshake' });
+
+function renderCrewJoin() {
+  const name = h('input', { class: 'field', maxlength: 24, value: store.profile?.name || '', placeholder: 'Your name', 'aria-label': 'Your name' });
+  const code = h('input', { class: 'field', maxlength: 40, autocomplete: 'off', value: store.crewCode || '', placeholder: 'Crew code (ask Rico)', 'aria-label': 'Crew code' });
+  const msg = h('p', { class: 'small cx-status gold', 'aria-live': 'polite' });
+  const say = (t) => { msg.textContent = t; };
+  const btn = h('button', { class: 'btn primary block', onclick: async () => {
+    const n = name.value.trim(), c = code.value.trim();
+    if (!n) { say('Type your name first.'); name.focus(); return; }
+    if (!c) { say('Type the crew code. Rico has it.'); code.focus(); return; }
+    btn.disabled = true; btn.textContent = 'Joining…'; say('');
+    store.crewCode = c;
+    try {
+      await joinCrew(n);
+      crewStatus = ''; crewLastTry = Date.now();
+      renderCrew(); toast('Welcome to the crew 💪');
+    } catch (e) {
+      if (store.crewMember) { crewStatus = 'offline'; renderCrew(); return; } // joined, the first update just didn't land
+      btn.disabled = false; btn.textContent = 'Join the crew';
+      if (e.status === 401) say("That crew code didn't work. Check it with Rico.");
+      else if (e.status === 409) say('The crew is full. Tell Rico.');
+      else say("Couldn't reach the crew. Check your signal and try again.");
+    }
+  } }, 'Join the crew');
   mount([
     topbar('Cloud Crew'),
-    h('div', { class: 'card center stack' },
-      h('img', { class: 'crew-art', src: 'img/crew-handshake.png', alt: 'Two cloud men clasping hands in an epic arm-wrestle handshake' }),
-      h('h2', {}, 'Your crew is almost here'),
-      h('p', { class: 'muted small' }, "Once Cloud City connects to the cloud, everyone in your crew shows up here: the last 2 weeks of each person's workouts, 💪 cheers, and a weekly board for workouts done and most improved. It resets every Monday.")),
-    h('div', { class: 'section-title' }, 'Your week so far'),
-    h('div', { class: 'card' }, h('ul', { class: 'exlist' },
-      h('li', {}, h('span', {}, `${profile.name}: workouts`), h('b', {}, `${wk.thisWeek} of ${wk.planned}`)),
-      h('li', {}, h('span', {}, 'Most improved'), h('b', {}, imp == null ? '–' : `${imp >= 0 ? '+' : ''}${imp.toFixed(1)}%`)),
-      h('li', {}, h('span', {}, 'Week streak'), h('b', {}, `🔥 ${wk.streak}`)))),
+    h('div', { class: 'card center stack' }, crewArt(),
+      h('h2', {}, 'Join your crew'),
+      h('p', { class: 'muted small' }, "See your crew's workouts from the last 2 weeks, cheer them on 💪, and battle it out on the weekly board. It resets every Monday.")),
+    h('div', { class: 'card stack' },
+      h('label', { class: 'cx-label' }, 'Your name', name),
+      h('label', { class: 'cx-label' }, 'Crew code', code),
+      btn, msg,
+      h('p', { class: 'tiny muted' }, 'Your crew sees your name, which day you trained, how many exercises and sets, and new bests. Never your weights.')),
+  ], { tabs: 'crew' });
+}
+
+function doCheer(w, on, ev) {
+  const feed = store.crewFeed, me = store.crewMember.id;
+  feed.cheers = feed.cheers.filter((c) => !(c.workout_member === w.member && c.workout === w.id && c.member === me));
+  if (on) feed.cheers.push({ workout_member: w.member, workout: w.id, member: me });
+  store.crewFeed = feed;
+  if (on) { cloudBurst(ev.clientX, ev.clientY); navigator.vibrate?.(10); }
+  renderCrew();
+  cheer(w, on).then(() => { if (location.hash.startsWith('#/crew')) renderCrew(); },
+    () => { toast("Couldn't send that cheer. Try again in a bit."); crewRefresh(true); });
+}
+
+function renderCrew() {
+  if (!store.crewMember) return renderCrewJoin();
+  crewRefresh();
+  const feed = store.crewFeed;
+  const me = store.crewMember.id;
+  const names = Object.fromEntries((feed?.members || []).map((m) => [m.id, m.name]));
+  const nameOf = (id) => (id === me ? 'You' : names[id] || 'Someone');
+  const board = feed && feed.week === weekKey(new Date()) ? feed.board : [];
+  const medals = ['🥇', '🥈', '🥉'];
+
+  const byDone = [...board].sort((a, b) => b.done / b.planned - a.done / a.planned || b.done - a.done);
+  const byImp = board.filter((r) => r.improved != null).sort((a, b) => b.improved - a.improved);
+  const row = (label, value) => h('li', {}, h('span', {}, label), h('b', {}, value));
+
+  const status = crewStatus === 'offline' ? h('p', { class: 'small cx-status gold' }, "Couldn't reach the crew. Showing what we had.")
+    : crewStatus === 'loading' && !feed ? h('p', { class: 'small muted' }, 'Loading your crew…')
+    : feed ? h('p', { class: 'tiny muted' }, `Updated ${relDay(feed.at).toLowerCase()} at ${new Date(feed.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)
+    : null;
+
+  let codeCard = null;
+  if (crewStatus === 'code') {
+    const code = h('input', { class: 'field', maxlength: 40, autocomplete: 'off', placeholder: 'New crew code', 'aria-label': 'Crew code' });
+    codeCard = h('div', { class: 'card stack' },
+      h('p', { class: 'small' }, 'The crew code changed. Ask Rico for the new one.'), code,
+      h('button', { class: 'btn primary block', onclick: () => { if (code.value.trim()) { store.crewCode = code.value.trim(); crewRefresh(true); } } }, 'Save code'));
+  }
+
+  const post = (w) => {
+    const cs = feed.cheers.filter((c) => c.workout_member === w.member && c.workout === w.id);
+    const mine = cs.some((c) => c.member === me), own = w.member === me;
+    const bits = [`${w.exercises} exercise${w.exercises === 1 ? '' : 's'}`, `${w.sets} set${w.sets === 1 ? '' : 's'}`];
+    if (w.bests) bits.push(`⭐ ${w.bests} new best${w.bests === 1 ? '' : 's'}`);
+    const who = cs.map((c) => nameOf(c.member)).join(', ');
+    return h('div', { class: 'card crew-post' },
+      h('div', { class: 'row between' }, h('b', {}, nameOf(w.member)), h('span', { class: 'small muted' }, relDay(w.date))),
+      h('div', { class: 'crew-title' }, w.title),
+      h('div', { class: 'small muted' }, bits.join(' · ')),
+      h('div', { class: 'crew-cheers' },
+        own ? null : h('button', { class: 'btn small cheer' + (mine ? ' on' : ''), 'aria-pressed': String(mine), onclick: (ev) => doCheer(w, !mine, ev) }, mine ? '💪 Cheered' : '💪 Cheer'),
+        cs.length ? h('span', { class: 'small muted' }, own ? `💪 ${who}` : who) : null));
+  };
+
+  mount([
+    topbar('Cloud Crew'),
+    status, codeCard,
+    h('div', { class: 'section-title' }, "This week's board"),
+    h('div', { class: 'card' },
+      board.length ? [
+        h('b', {}, 'Workouts done'),
+        h('ul', { class: 'exlist' }, byDone.map((r, i) => row(`${r.done > 0 && i < 3 ? medals[i] + ' ' : ''}${nameOf(r.member)}`, `${r.done} of ${r.planned}${r.streak ? ` · 🔥${r.streak}` : ''}`))),
+        h('b', { style: 'display:block;margin-top:16px' }, 'Most improved'),
+        byImp.length ? h('ul', { class: 'exlist' }, byImp.map((r, i) => row(`${r.improved > 0 && i < 3 ? medals[i] + ' ' : ''}${nameOf(r.member)}`, `${r.improved >= 0 ? '+' : ''}${r.improved.toFixed(1)}%`)))
+          : h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Beat a past best this week to get on this board.'),
+      ] : h('p', { class: 'small muted' }, feed ? 'No one has logged a workout this week yet. Go set the pace.' : 'The board shows up once your crew loads.'),
+      h('p', { class: 'tiny muted', style: 'margin-top:12px' }, 'Resets every Monday.')),
+    h('div', { class: 'section-title' }, 'Last 2 weeks'),
+    feed && feed.workouts.length ? feed.workouts.map(post)
+      : h('div', { class: 'card center stack' }, crewArt(), h('p', { class: 'small muted' }, feed ? 'No workouts in the last 2 weeks yet. Be the first.' : 'Your crew shows up here.')),
+    h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
+      if (!confirm('Leave the crew? Your workouts come off the crew board. Your history stays on this phone.')) return;
+      leaveCrew().then(() => { toast('You left the crew'); renderCrew(); }, () => toast("Couldn't reach the crew. Try again in a bit."));
+    } }, 'Leave the crew')),
+    h('p', { class: 'center tiny muted', style: 'margin-top:8px' }, 'Your crew sees summaries only, never your weights.'),
   ], { tabs: 'crew' });
 }
 
@@ -1094,6 +1204,7 @@ function renderMe() {
         h('li', {}, h('b', {}, 'Big lifts first.'), ' Moves that work several muscles at once get the most done per minute.'),
         h('li', {}, h('b', {}, 'About 10 hard sets per muscle a week.'), ' Enough to grow well without wasting time in the gym.'),
         h('li', {}, h('b', {}, 'Each muscle about twice a week'), ' when your days allow.'),
+        h('li', {}, h('b', {}, 'Lower back once a week, on its own.'), ' Deadlifts alone barely make it stronger.'),
         h('li', {}, h('b', {}, 'Stop 1–3 reps short of failure.'), ' Close enough to work, safe enough to repeat.'),
         h('li', {}, h('b', {}, 'Reps first, then weight.'), ' Hit the top of your rep range and the app tells you to go up.'),
         h('li', {}, h('b', {}, 'Same main lifts for 8 weeks'), ' so your progress shows. Then a fresh plan.'),
@@ -1103,10 +1214,12 @@ function renderMe() {
       h('div', {},
         h('div', { class: 'captain-label' }, 'Cloud Captain tip'),
         h('p', {}, 'Cloud City tracks the workouts you do every week, so your progress is easy to see. It isn\'t the limit.'),
-        h('p', {}, 'Extra energy? Throw in a few more exercises. You don\'t have to log them. Sauna, cold plunge, a walk or a pickup game all count too, and none of it needs to go in the app.'))),
+        h('p', {}, 'Extra energy? Throw in a few more exercises. You don\'t have to log them. Sauna, cold plunge, a walk or a pickup game all count too, and none of it needs to go in the app.'),
+        h('p', {}, h('b', {}, 'Don\'t skip your back extension.'), ' Charles Poliquin, the strength coach who trained Olympic medalists in many different sports, called a weak lower back the number one thing holding athletes back. It\'s the bridge between your upper and lower body. When it\'s weak, power leaks out on every big lift.'),
+        h('p', {}, 'The studies back him up on one part: deadlifts alone barely make the lower back stronger. That\'s why it gets its own exercise once a week.'))),
     h('div', { class: 'section-title' }, 'Your data'),
     h('div', { class: 'card stack' },
-      h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud backup and Cloud Crew turn on when the cloud is connected. Until then, a backup file keeps your history safe.'),
+      h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud Crew only gets short summaries of your workouts, never your weights. A backup file keeps your full history safe; it also brings your crew spot to a new phone.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn small grow', onclick: () => {
           const blob = new Blob([JSON.stringify(store.exportAll(), null, 2)], { type: 'application/json' });
