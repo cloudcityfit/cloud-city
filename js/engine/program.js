@@ -159,7 +159,8 @@ export function buildProgram(profile) {
   return program;
 }
 
-// Alternatives for the Swap button: same slot, available, not already in today's workout.
+// Alternatives for the Swap button: only exercises from the same slot (each slot targets specific muscles on purpose),
+// available, not already in today's workout.
 export function swapOptions(item, profile, dayItems) {
   const today = new Set(dayItems.map((i) => i.exId));
   const ids = new Set(SLOTS[item.slot]?.list || []);

@@ -26,6 +26,17 @@ export const EQUIPMENT = [
   { id: 'legExtension', name: 'Leg extension machine' },
   { id: 'backExtBench', name: 'Back extension bench (45° or Roman chair)' },
   { id: 'lowBackMachine', name: 'Lower back machine (seated)' },
+  { id: 'hipAbduction', name: 'Hip abduction machine (legs push out)' },
+  { id: 'gluteKickback', name: 'Glute kickback machine' },
+  { id: 'trapBar', name: 'Trap bar (hex bar)' },
+  { id: 'pecDeck', name: 'Pec deck / rear delt fly machine' },
+  { id: 'lateralRaise', name: 'Lateral raise machine' },
+  { id: 'assistedPullup', name: 'Assisted pull-up machine' },
+  { id: 'preacherCurl', name: 'Preacher curl machine' },
+  { id: 'seatedCalf', name: 'Seated calf raise machine' },
+  { id: 'abWheel', name: 'Ab wheel' },
+  { id: 'stabilityBall', name: 'Stability ball' },
+  { id: 'standingCalf', name: 'Standing calf raise machine' },
   { id: 'smith', name: 'Smith machine' },
   { id: 'pullupBar', name: 'Pull-up bar' },
   { id: 'dipStation', name: 'Dip bars' },
@@ -47,6 +58,9 @@ const E = (id, name, needs, strain, kind, load, lower = false) => ({ id, name, n
 export const EXERCISES = [
   // Squat pattern (front of thighs, glutes)
   E('backSquat', 'Barbell back squat', ['barbell', 'rack'], ['knees', 'lowerBack'], 'c', 'bb', true),
+  E('frontSquat', 'Barbell front squat', ['barbell', 'rack'], ['knees'], 'c', 'bb', true),
+  E('landmineSquat', 'Landmine squat', ['barbell'], ['knees'], 'c', 'bb', true),
+  E('smithSplitSquat', 'Smith machine split squat', ['smith'], ['knees'], 'c', 'bb', true),
   E('smithSquat', 'Smith machine squat', ['smith'], ['knees'], 'c', 'bb', true),
   E('hackSquat', 'Hack squat', ['hackSquat'], ['knees'], 'c', 'mach', true),
   E('legPress', 'Leg press', ['legPress'], ['knees'], 'c', 'mach', true),
@@ -60,6 +74,7 @@ export const EXERCISES = [
 
   // Hinge pattern (hamstrings, glutes, back)
   E('deadlift', 'Deadlift', ['barbell'], ['lowerBack'], 'c', 'bb', true),
+  E('trapBarDeadlift', 'Trap bar deadlift', ['trapBar'], [], 'c', 'bb', true),
   E('rdl', 'Romanian deadlift', ['barbell'], ['lowerBack'], 'c', 'bb', true),
   E('dbRdl', 'Dumbbell Romanian deadlift', ['dumbbells'], ['lowerBack'], 'c', 'db', true),
   E('kbRdl', 'Kettlebell Romanian deadlift', ['kettlebells'], ['lowerBack'], 'c', 'db', true),
@@ -71,15 +86,34 @@ export const EXERCISES = [
   E('slRdl', 'Single-leg Romanian deadlift', [], ['lowerBack'], 'c', 'bw', true),
   E('superman', 'Superman', [], ['lowerBack'], 'i', 'bw', true),
 
+  // Glutes beyond hip thrusts: machines, cables, dumbbells, kettlebells, bands and bodyweight
+  E('machineKickback', 'Glute kickback machine', ['gluteKickback'], [], 'i', 'mach', true),
+  E('machineAbduction', 'Hip abduction machine', ['hipAbduction'], [], 'i', 'mach', true),
+  E('cableKickback', 'Cable glute kickback', ['cable'], [], 'i', 'mach', true),
+  E('cableAbduction', 'Cable hip abduction', ['cable'], [], 'i', 'mach', true),
+  E('gluteBackExt', 'Glute-focused back extension', ['backExtBench'], [], 'i', 'bw', true),
+  E('dbStepUp', 'Dumbbell step-up', ['dumbbells', 'bench'], ['knees'], 'c', 'db', true),
+  E('dbWalkingLunge', 'Dumbbell walking lunge', ['dumbbells'], ['knees'], 'c', 'db', true),
+  E('dbSlRdl', 'Dumbbell single-leg Romanian deadlift', ['dumbbells'], ['lowerBack'], 'c', 'db', true),
+  E('kbSwing', 'Kettlebell swing', ['kettlebells'], ['lowerBack'], 'c', 'db', true),
+  E('bandLateralWalk', 'Banded side walk', ['bands'], [], 'i', 'band', true),
+  E('frogPump', 'Frog pump', [], [], 'i', 'bw', true),
+  E('sideLyingAbduction', 'Side-lying leg raise', [], [], 'i', 'bw', true),
+
   // Lower back on its own (hips held still so the spine does the work)
   E('backExtension', '45° back extension', ['backExtBench'], ['lowerBack'], 'i', 'bw'),
   E('machineBackExt', 'Lower back machine', ['lowBackMachine'], ['lowerBack'], 'i', 'mach'),
+  E('benchReverseHyper', 'Bench reverse hyperextension', ['bench'], ['lowerBack'], 'i', 'bw'),
+  E('ballBackExt', 'Stability ball back extension', ['stabilityBall'], ['lowerBack'], 'i', 'bw'),
 
   // Horizontal push (chest, front shoulders, triceps)
   E('benchPress', 'Barbell bench press', ['barbell', 'bench'], ['shoulders'], 'c', 'bb'),
   E('dbBench', 'Dumbbell bench press', ['dumbbells', 'bench'], [], 'c', 'db'),
   E('machineChestPress', 'Machine chest press', ['chestPress'], [], 'c', 'mach'),
   E('smithBench', 'Smith machine bench press', ['smith', 'bench'], ['shoulders'], 'c', 'bb'),
+  E('closeGripBench', 'Close-grip bench press', ['barbell', 'bench'], ['wrists'], 'c', 'bb'),
+  E('bandChestPress', 'Band chest press', ['bands'], [], 'c', 'band'),
+  E('dbFloorPress', 'Dumbbell floor press', ['dumbbells'], [], 'c', 'db'),
   E('pushUp', 'Push-up', [], ['wrists'], 'c', 'bw'),
   E('declinePushUp', 'Decline push-up', [], ['wrists', 'shoulders'], 'c', 'bw'),
 
@@ -88,12 +122,20 @@ export const EXERCISES = [
   E('inclineBench', 'Incline barbell bench press', ['barbell', 'inclineBench'], ['shoulders'], 'c', 'bb'),
   E('smithIncline', 'Smith machine incline press', ['smith', 'inclineBench'], ['shoulders'], 'c', 'bb'),
   E('cableFly', 'Cable chest fly', ['cable'], [], 'i', 'mach'),
+  E('pecDeckFly', 'Pec deck fly', ['pecDeck'], [], 'i', 'mach'),
+  E('lowHighCableFly', 'Low-to-high cable fly', ['cable'], [], 'i', 'mach'),
+  E('inclineDbFly', 'Incline dumbbell fly', ['dumbbells', 'inclineBench'], ['shoulders'], 'i', 'db'),
 
   // Vertical push (shoulders, triceps)
   E('ohp', 'Overhead press', ['barbell', 'rack'], ['shoulders', 'lowerBack'], 'c', 'bb'),
   E('dbShoulderPress', 'Seated dumbbell shoulder press', ['dumbbells', 'inclineBench'], ['shoulders'], 'c', 'db'),
   E('standingDbPress', 'Standing dumbbell shoulder press', ['dumbbells'], ['shoulders'], 'c', 'db'),
+  E('smithOhp', 'Smith machine shoulder press', ['smith', 'inclineBench'], ['shoulders'], 'c', 'bb'),
+  E('arnoldPress', 'Arnold press', ['dumbbells'], ['shoulders'], 'c', 'db'),
+  E('landminePress', 'Landmine press', ['barbell'], [], 'c', 'bb'),
+  E('kbPress', 'Kettlebell overhead press', ['kettlebells'], ['shoulders'], 'c', 'db'),
   E('machineShoulderPress', 'Machine shoulder press', ['shoulderPress'], ['shoulders'], 'c', 'mach'),
+  E('bandOhp', 'Band overhead press', ['bands'], ['shoulders'], 'c', 'band'),
   E('pikePushUp', 'Pike push-up', [], ['shoulders', 'wrists'], 'c', 'bw'),
 
   // Horizontal pull (upper back, lats, rear shoulders)
@@ -102,6 +144,9 @@ export const EXERCISES = [
   E('chestSupportedRow', 'Chest-supported dumbbell row', ['dumbbells', 'inclineBench'], [], 'c', 'db'),
   E('dbRow', 'One-arm dumbbell row', ['dumbbells', 'bench'], [], 'c', 'db'),
   E('barbellRow', 'Barbell row', ['barbell'], ['lowerBack'], 'c', 'bb'),
+  E('cableOneArmRow', 'One-arm cable row', ['cable'], [], 'c', 'mach'),
+  E('tBarRow', 'T-bar row', ['barbell'], ['lowerBack'], 'c', 'bb'),
+  E('bentOverDbRow', 'Bent-over dumbbell row', ['dumbbells'], ['lowerBack'], 'c', 'db'),
   E('kbRow', 'One-arm kettlebell row', ['kettlebells'], [], 'c', 'db'),
   E('invertedRow', 'Inverted row', ['lowBar'], [], 'c', 'bw'),
   E('bandRow', 'Band row', ['bands'], [], 'c', 'band'),
@@ -111,13 +156,24 @@ export const EXERCISES = [
   E('latPulldown', 'Lat pulldown', ['latPulldown'], [], 'c', 'mach'),
   E('pullUp', 'Pull-up', ['pullupBar'], ['elbows', 'shoulders'], 'c', 'bw'),
   E('chinUp', 'Chin-up', ['pullupBar'], ['elbows'], 'c', 'bw'),
+  E('assistedPullUp', 'Assisted pull-up', ['assistedPullup'], [], 'c', 'mach'),
+  E('straightArmPulldown', 'Straight-arm cable pulldown', ['cable'], [], 'i', 'mach'),
   E('cablePulldown', 'Kneeling one-arm cable pulldown', ['cable'], [], 'c', 'mach'),
+  E('dbPullover', 'Dumbbell pullover', ['dumbbells', 'bench'], ['shoulders'], 'i', 'db'),
   E('bandPulldown', 'Band lat pulldown', ['bands'], [], 'c', 'band'),
   E('proneWPull', 'Prone W pull', [], [], 'i', 'bw'),
 
   // Thigh isolation
   E('legExtension', 'Leg extension', ['legExtension'], ['knees'], 'i', 'mach', true),
   E('legCurl', 'Leg curl', ['legCurl'], [], 'i', 'mach', true),
+  E('seatedLegCurl', 'Seated leg curl', ['legCurl'], [], 'i', 'mach', true),
+  E('sissySquat', 'Sissy squat', [], ['knees'], 'i', 'bw', true),
+  E('reverseNordic', 'Reverse Nordic', [], ['knees'], 'i', 'bw', true),
+  E('spanishSquat', 'Spanish squat', ['bands'], [], 'i', 'band', true),
+  E('cyclistSquat', 'Heels-up dumbbell squat', ['dumbbells'], ['knees'], 'c', 'db', true),
+  E('ballLegCurl', 'Stability ball leg curl', ['stabilityBall'], [], 'i', 'bw', true),
+  E('bandLegCurl', 'Band leg curl', ['bands'], [], 'i', 'band', true),
+  E('dbLegCurl', 'Dumbbell leg curl', ['dumbbells', 'bench'], [], 'i', 'db', true),
   E('slidingLegCurl', 'Sliding leg curl', [], [], 'i', 'bw', true),
   E('nordicCurl', 'Nordic curl', [], ['knees'], 'i', 'bw', true),
 
@@ -127,10 +183,18 @@ export const EXERCISES = [
   E('ezCurl', 'EZ bar curl', ['ezBar'], ['elbows'], 'i', 'bb'),
   E('cableCurl', 'Cable curl', ['cable'], ['elbows'], 'i', 'mach'),
   E('hammerCurl', 'Hammer curl', ['dumbbells'], [], 'i', 'db'),
+  E('barbellCurl', 'Barbell curl', ['barbell'], ['elbows', 'wrists'], 'i', 'bb'),
+  E('bayesianCurl', 'Behind-the-body cable curl', ['cable'], ['elbows'], 'i', 'mach'),
+  E('machinePreacher', 'Machine preacher curl', ['preacherCurl'], ['elbows'], 'i', 'mach'),
+  E('spiderCurl', 'Spider curl', ['dumbbells', 'inclineBench'], ['elbows'], 'i', 'db'),
+  E('ropeHammerCurl', 'Cable rope hammer curl', ['cable'], [], 'i', 'mach'),
   E('pushdown', 'Cable triceps pushdown', ['cable'], ['elbows'], 'i', 'mach'),
   E('cableOhExt', 'Cable overhead triceps extension', ['cable'], ['elbows', 'shoulders'], 'i', 'mach'),
   E('dbOhExt', 'Dumbbell overhead triceps extension', ['dumbbells'], ['elbows', 'shoulders'], 'i', 'db'),
   E('skullCrusher', 'EZ bar skull crusher', ['ezBar', 'bench'], ['elbows'], 'i', 'bb'),
+  E('dbSkullCrusher', 'Dumbbell skull crusher', ['dumbbells', 'bench'], ['elbows'], 'i', 'db'),
+  E('ezOhExt', 'EZ bar overhead triceps extension', ['ezBar'], ['elbows', 'shoulders'], 'i', 'bb'),
+  E('bandOhExt', 'Band overhead triceps extension', ['bands'], ['elbows', 'shoulders'], 'i', 'band'),
   E('dips', 'Dips', ['dipStation'], ['shoulders'], 'c', 'bw'),
   E('bandCurl', 'Band curl', ['bands'], ['elbows'], 'i', 'band'),
   E('doorwayCurl', 'Doorway curl', [], ['elbows'], 'i', 'bw'),
@@ -141,8 +205,15 @@ export const EXERCISES = [
   // Shoulders
   E('latRaise', 'Dumbbell lateral raise', ['dumbbells'], [], 'i', 'db'),
   E('cableLatRaise', 'Cable lateral raise', ['cable'], [], 'i', 'mach'),
+  E('machineLatRaise', 'Machine lateral raise', ['lateralRaise'], [], 'i', 'mach'),
+  E('leanAwayLatRaise', 'Lean-away dumbbell lateral raise', ['dumbbells'], [], 'i', 'db'),
+  E('cableYRaise', 'Cable Y-raise', ['cable'], [], 'i', 'mach'),
+  E('reversePecDeck', 'Reverse pec deck', ['pecDeck'], [], 'i', 'mach'),
+  E('cableRearFly', 'Cable rear delt fly', ['cable'], [], 'i', 'mach'),
+  E('bandFacePull', 'Band face pull', ['bands'], [], 'i', 'band'),
   E('facePull', 'Face pull', ['cable'], [], 'i', 'mach'),
   E('reverseFly', 'Dumbbell reverse fly', ['dumbbells'], [], 'i', 'db'),
+  E('inclineYRaise', 'Incline dumbbell Y-raise', ['dumbbells', 'inclineBench'], [], 'i', 'db'),
   E('bandLatRaise', 'Band lateral raise', ['bands'], [], 'i', 'band'),
   E('bandPullApart', 'Band pull-apart', ['bands'], [], 'i', 'band'),
   E('proneYRaise', 'Prone Y-raise', [], [], 'i', 'bw'),
@@ -150,10 +221,18 @@ export const EXERCISES = [
 
   // Calves and core
   E('legPressCalf', 'Calf raise on leg press', ['legPress'], [], 'i', 'mach', true),
+  E('seatedCalfRaise', 'Seated calf raise', ['seatedCalf'], [], 'i', 'mach', true),
+  E('smithCalfRaise', 'Smith machine calf raise', ['smith'], [], 'i', 'bb', true),
+  E('standingCalfMachine', 'Standing calf raise machine', ['standingCalf'], [], 'i', 'mach', true),
+  E('dbCalfRaise', 'Dumbbell calf raise', ['dumbbells'], [], 'i', 'db', true),
   E('calfRaise', 'Standing calf raise', [], [], 'i', 'bw', true),
   E('slCalfRaise', 'Single-leg calf raise', [], [], 'i', 'bw', true),
   E('cableCrunch', 'Cable crunch', ['cable'], [], 'i', 'mach'),
   E('hangingKneeRaise', 'Hanging knee raise', ['pullupBar'], ['shoulders'], 'i', 'bw'),
+  E('hangingLegRaise', 'Hanging leg raise', ['pullupBar'], ['shoulders'], 'i', 'bw'),
+  E('abRollout', 'Ab wheel rollout', ['abWheel'], ['lowerBack'], 'i', 'bw'),
+  E('captainsChair', "Captain's chair knee raise", ['dipStation'], [], 'i', 'bw'),
+  E('crunch', 'Crunch', [], [], 'i', 'bw'),
   E('deadBug', 'Dead bug', [], [], 'i', 'bw'),
   E('reverseCrunch', 'Reverse crunch', [], [], 'i', 'bw'),
   E('bicycleCrunch', 'Bicycle crunch', [], [], 'i', 'bw'),
@@ -169,29 +248,30 @@ export const EX = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
 // Slots: each spot in a workout, with candidates in order of preference.
 // The program picks the first candidate the person has the equipment for and that doesn't strain an area they avoid.
 export const SLOTS = {
-  squat: { label: 'Legs (squat)', muscles: ['quads', 'glutes'], list: ['backSquat', 'hackSquat', 'legPress', 'smithSquat', 'splitSquat', 'gobletSquat', 'kbGobletSquat', 'bwSplitSquat', 'reverseLunge', 'bwSquat'] },
-  squat2: { label: 'Legs (single-leg / machine)', muscles: ['quads', 'glutes'], list: ['legPress', 'splitSquat', 'hackSquat', 'gobletSquat', 'smithSquat', 'kbGobletSquat', 'bwSplitSquat', 'reverseLunge', 'stepUp', 'bwSquat'] },
-  hingeMain: { label: 'Hips (deadlift)', muscles: ['hamstrings', 'glutes', 'back'], list: ['deadlift', 'rdl', 'dbRdl', 'kbRdl', 'hipThrust', 'cablePullThrough', 'slRdl', 'slGluteBridge', 'gluteBridge', 'superman'] },
-  hinge: { label: 'Hips (hinge)', muscles: ['hamstrings', 'glutes'], list: ['rdl', 'dbRdl', 'kbRdl', 'hipThrust', 'dbHipThrust', 'cablePullThrough', 'slRdl', 'slGluteBridge', 'gluteBridge', 'superman'] },
-  lowBack: { label: 'Lower back', muscles: ['lowerBack'], list: ['backExtension', 'machineBackExt', 'superman'] },
-  glute: { label: 'Glutes', muscles: ['glutes'], list: ['hipThrust', 'dbHipThrust', 'cablePullThrough', 'slGluteBridge', 'gluteBridge'] },
-  hpush: { label: 'Chest press', muscles: ['chest', 'triceps'], list: ['benchPress', 'dbBench', 'machineChestPress', 'smithBench', 'pushUp', 'declinePushUp'] },
-  incline: { label: 'Upper chest', muscles: ['chest', 'shoulders'], list: ['inclineDbPress', 'inclineBench', 'smithIncline', 'machineChestPress', 'cableFly', 'declinePushUp', 'pushUp'] },
-  vpush: { label: 'Shoulder press', muscles: ['shoulders', 'triceps'], list: ['ohp', 'dbShoulderPress', 'machineShoulderPress', 'standingDbPress', 'pikePushUp'] },
-  hpull: { label: 'Row', muscles: ['back', 'biceps'], list: ['cableRow', 'chestSupportedRow', 'machineRow', 'dbRow', 'barbellRow', 'kbRow', 'invertedRow', 'bandRow', 'doorwayRow'] },
-  vpull: { label: 'Pulldown / pull-up', muscles: ['back', 'biceps'], list: ['latPulldown', 'pullUp', 'chinUp', 'cablePulldown', 'bandPulldown', 'invertedRow', 'bandRow', 'doorwayRow', 'proneWPull'] },
-  quadIso: { label: 'Thighs (front)', muscles: ['quads'], list: ['legExtension'] },
-  hamIso: { label: 'Thighs (back)', muscles: ['hamstrings'], list: ['legCurl', 'slidingLegCurl', 'nordicCurl'] },
-  biceps: { label: 'Biceps', muscles: ['biceps'], list: ['dbCurl', 'ezCurl', 'cableCurl', 'inclineDbCurl', 'hammerCurl', 'bandCurl', 'doorwayCurl'] },
-  biceps2: { label: 'Biceps', muscles: ['biceps'], list: ['inclineDbCurl', 'hammerCurl', 'cableCurl', 'ezCurl', 'dbCurl', 'bandCurl', 'doorwayCurl'] },
-  triceps: { label: 'Triceps', muscles: ['triceps'], list: ['pushdown', 'dbOhExt', 'skullCrusher', 'cableOhExt', 'dips', 'bandPushdown', 'diamondPushUp', 'chairDip'] },
-  triceps2: { label: 'Triceps', muscles: ['triceps'], list: ['cableOhExt', 'dbOhExt', 'skullCrusher', 'dips', 'pushdown', 'chairDip', 'bandPushdown', 'diamondPushUp'] },
-  lateral: { label: 'Side shoulders', muscles: ['shoulders'], list: ['latRaise', 'cableLatRaise', 'bandLatRaise'] },
-  rearDelt: { label: 'Rear shoulders', muscles: ['shoulders', 'back'], list: ['facePull', 'reverseFly', 'bandPullApart', 'proneYRaise', 'reverseSnowAngel'] },
-  rearDelt2: { label: 'Upper back', muscles: ['back', 'shoulders'], list: ['reverseFly', 'facePull', 'bandPullApart', 'reverseSnowAngel', 'proneYRaise'] },
-  calves: { label: 'Calves', muscles: ['calves'], list: ['legPressCalf', 'slCalfRaise', 'calfRaise'] },
-  core: { label: 'Abs', muscles: ['abs'], list: ['cableCrunch', 'hangingKneeRaise', 'reverseCrunch', 'bicycleCrunch', 'deadBug'] },
-  core2: { label: 'Abs', muscles: ['abs'], list: ['hangingKneeRaise', 'cableCrunch', 'bicycleCrunch', 'legRaise', 'reverseCrunch', 'deadBug'] },
+  squat: { label: 'Legs (squat)', muscles: ['quads', 'glutes'], list: ['backSquat', 'hackSquat', 'legPress', 'frontSquat', 'smithSquat', 'landmineSquat', 'smithSplitSquat', 'splitSquat', 'gobletSquat', 'kbGobletSquat', 'bwSplitSquat', 'reverseLunge', 'bwSquat'] },
+  squat2: { label: 'Legs (single-leg / machine)', muscles: ['quads', 'glutes'], list: ['legPress', 'splitSquat', 'hackSquat', 'gobletSquat', 'frontSquat', 'smithSquat', 'smithSplitSquat', 'landmineSquat', 'kbGobletSquat', 'dbWalkingLunge', 'dbStepUp', 'bwSplitSquat', 'reverseLunge', 'stepUp', 'bwSquat'] },
+  hingeMain: { label: 'Hips (deadlift)', muscles: ['hamstrings', 'glutes', 'back'], list: ['deadlift', 'trapBarDeadlift', 'rdl', 'dbRdl', 'kbRdl', 'hipThrust', 'cablePullThrough', 'slRdl', 'slGluteBridge', 'gluteBridge', 'superman'] },
+  hinge: { label: 'Hips (hinge)', muscles: ['hamstrings', 'glutes'], list: ['rdl', 'dbRdl', 'kbRdl', 'trapBarDeadlift', 'hipThrust', 'dbHipThrust', 'dbSlRdl', 'kbSwing', 'cablePullThrough', 'slRdl', 'slGluteBridge', 'gluteBridge', 'superman'] },
+  lowBack: { label: 'Lower back', muscles: ['lowerBack'], list: ['backExtension', 'machineBackExt', 'benchReverseHyper', 'ballBackExt', 'superman'] },
+  glute: { label: 'Glutes', muscles: ['glutes'], list: ['hipThrust', 'dbHipThrust', 'machineKickback', 'dbStepUp', 'machineAbduction', 'cableKickback', 'gluteBackExt',
+    'dbWalkingLunge', 'cableAbduction', 'dbSlRdl', 'kbSwing', 'cablePullThrough', 'slGluteBridge', 'gluteBridge', 'bandLateralWalk', 'frogPump', 'sideLyingAbduction'] },
+  hpush: { label: 'Chest press', muscles: ['chest', 'triceps'], list: ['benchPress', 'dbBench', 'machineChestPress', 'smithBench', 'closeGripBench', 'dips', 'dbFloorPress', 'pushUp', 'declinePushUp', 'bandChestPress'] },
+  incline: { label: 'Upper chest', muscles: ['chest', 'shoulders'], list: ['inclineDbPress', 'inclineBench', 'smithIncline', 'machineChestPress', 'cableFly', 'pecDeckFly', 'landminePress', 'lowHighCableFly', 'inclineDbFly', 'declinePushUp', 'pushUp', 'bandChestPress'] },
+  vpush: { label: 'Shoulder press', muscles: ['shoulders', 'triceps'], list: ['ohp', 'dbShoulderPress', 'machineShoulderPress', 'smithOhp', 'standingDbPress', 'arnoldPress', 'landminePress', 'kbPress', 'bandOhp', 'pikePushUp'] },
+  hpull: { label: 'Row', muscles: ['back', 'biceps'], list: ['cableRow', 'chestSupportedRow', 'machineRow', 'dbRow', 'cableOneArmRow', 'tBarRow', 'barbellRow', 'bentOverDbRow', 'kbRow', 'invertedRow', 'bandRow', 'doorwayRow'] },
+  vpull: { label: 'Pulldown / pull-up', muscles: ['back', 'biceps'], list: ['latPulldown', 'pullUp', 'chinUp', 'assistedPullUp', 'cablePulldown', 'straightArmPulldown', 'dbPullover', 'bandPulldown', 'invertedRow', 'bandRow', 'doorwayRow', 'proneWPull'] },
+  quadIso: { label: 'Thighs (front)', muscles: ['quads'], list: ['legExtension', 'sissySquat', 'reverseNordic', 'cyclistSquat', 'spanishSquat'] },
+  hamIso: { label: 'Thighs (back)', muscles: ['hamstrings'], list: ['seatedLegCurl', 'legCurl', 'dbLegCurl', 'slidingLegCurl', 'nordicCurl', 'ballLegCurl', 'bandLegCurl'] },
+  biceps: { label: 'Biceps', muscles: ['biceps'], list: ['dbCurl', 'ezCurl', 'cableCurl', 'barbellCurl', 'inclineDbCurl', 'bayesianCurl', 'machinePreacher', 'hammerCurl', 'spiderCurl', 'ropeHammerCurl', 'bandCurl', 'doorwayCurl'] },
+  biceps2: { label: 'Biceps', muscles: ['biceps'], list: ['inclineDbCurl', 'bayesianCurl', 'hammerCurl', 'machinePreacher', 'cableCurl', 'ezCurl', 'barbellCurl', 'dbCurl', 'spiderCurl', 'ropeHammerCurl', 'bandCurl', 'doorwayCurl'] },
+  triceps: { label: 'Triceps', muscles: ['triceps'], list: ['pushdown', 'dbOhExt', 'skullCrusher', 'cableOhExt', 'ezOhExt', 'dbSkullCrusher', 'closeGripBench', 'dips', 'bandPushdown', 'bandOhExt', 'diamondPushUp', 'chairDip'] },
+  triceps2: { label: 'Triceps', muscles: ['triceps'], list: ['cableOhExt', 'dbOhExt', 'skullCrusher', 'ezOhExt', 'dbSkullCrusher', 'dips', 'pushdown', 'closeGripBench', 'chairDip', 'bandOhExt', 'bandPushdown', 'diamondPushUp'] },
+  lateral: { label: 'Side shoulders', muscles: ['shoulders'], list: ['latRaise', 'cableLatRaise', 'machineLatRaise', 'inclineYRaise', 'leanAwayLatRaise', 'cableYRaise', 'bandLatRaise'] },
+  rearDelt: { label: 'Rear shoulders', muscles: ['shoulders', 'back'], list: ['facePull', 'reverseFly', 'reversePecDeck', 'cableRearFly', 'bandFacePull', 'bandPullApart', 'proneYRaise', 'reverseSnowAngel'] },
+  rearDelt2: { label: 'Upper back', muscles: ['back', 'shoulders'], list: ['reverseFly', 'facePull', 'reversePecDeck', 'cableRearFly', 'bandPullApart', 'bandFacePull', 'reverseSnowAngel', 'proneYRaise'] },
+  calves: { label: 'Calves', muscles: ['calves'], list: ['legPressCalf', 'seatedCalfRaise', 'smithCalfRaise', 'standingCalfMachine', 'dbCalfRaise', 'slCalfRaise', 'calfRaise'] },
+  core: { label: 'Abs', muscles: ['abs'], list: ['cableCrunch', 'hangingLegRaise', 'hangingKneeRaise', 'abRollout', 'reverseCrunch', 'bicycleCrunch', 'captainsChair', 'crunch', 'deadBug'] },
+  core2: { label: 'Abs', muscles: ['abs'], list: ['hangingKneeRaise', 'cableCrunch', 'abRollout', 'hangingLegRaise', 'bicycleCrunch', 'legRaise', 'reverseCrunch', 'captainsChair', 'crunch', 'deadBug'] },
   neck: { label: 'Neck', muscles: ['neck'], list: ['neckCurl', 'neckExtension'] },
   neck2: { label: 'Neck', muscles: ['neck'], list: ['neckExtension', 'neckCurl'] },
 };
@@ -199,6 +279,13 @@ export const SLOTS = {
 // Which slot an exercise belongs to (for Swap): every slot whose list includes it.
 export function slotsFor(exId) {
   return Object.entries(SLOTS).filter(([, s]) => s.list.includes(exId)).map(([k]) => k);
+}
+
+// The muscle an exercise is listed under in the Add picker. Anything in the Glutes slot shows under Glutes,
+// so hip thrusts and bridges aren't buried under back thighs.
+export function mainMuscle(exId) {
+  const sl = slotsFor(exId);
+  return SLOTS[sl.includes('glute') ? 'glute' : sl[0]]?.muscles[0] || 'other';
 }
 
 // Short, to-the-point how-to videos. Filled with hand-checked YouTube links in videos.js;

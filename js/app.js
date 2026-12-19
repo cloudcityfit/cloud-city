@@ -1,6 +1,6 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
-import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, videoUrl, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
+import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
 import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
@@ -228,20 +228,26 @@ function createExercise({ onDone }) {
     }
   };
 
-  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (e) => {
+  // Two inputs: newer Android phones only show the gallery for a plain image picker, so "Take a photo"
+  // asks for the back camera directly (capture) and "Pick from gallery" leaves it out.
+  const onPhoto = async (e) => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     try {
       const img = await loadImage(f);
       photo = shrinkImage(img, 360, 0.72); bigPhoto = shrinkImage(img, 1024, 0.8);
       pic.replaceChildren(h('img', { src: photo, alt: 'Your photo' }));
-      photoBtn.textContent = '📷 Use a different photo';
+      photoBtn.textContent = '📷 Take another photo';
       if (!PHOTO_AI_URL) say('Photo saved with the exercise. Automatic naming is coming soon, so fill in the boxes below.');
       else if (needCode() && !code.value.trim()) { say('Type the crew code, then tap Name it.'); idBtn.hidden = false; }
       else identify();
     } catch { say("Couldn't open that picture. Try another one.", 'gold'); }
-  } });
-  const photoBtn = h('button', { class: 'btn block', onclick: () => file.click() }, '📷 Take or pick a photo');
+  };
+  const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: onPhoto });
+  const gallery = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: onPhoto });
+  const photoBtn = h('button', { class: 'btn grow', onclick: () => camera.click() }, '📷 Take a photo');
+  const galleryBtn = h('button', { class: 'btn grow', onclick: () => gallery.click() }, '🖼️ From gallery');
+  const photoBtns = h('div', { class: 'row' }, photoBtn, galleryBtn);
 
   const saveIt = () => {
     if (!name.value.trim()) { say('Give it a name.', 'gold'); name.focus(); return; }
@@ -255,7 +261,7 @@ function createExercise({ onDone }) {
   const close = openSheet({ closeLabel: 'Cancel' },
     h('h2', {}, 'Add a machine from your gym'),
     h('p', { class: 'small muted', style: 'margin-top:6px' }, PHOTO_AI_URL ? 'Snap the machine and Cloud Captain names it for you.' : 'Snap the machine so you know it later, then fill in three boxes.'),
-    h('div', { style: 'margin-top:14px' }, pic, photoBtn, file, codeRow, idBtn, status, match),
+    h('div', { style: 'margin-top:14px' }, pic, photoBtns, camera, gallery, codeRow, idBtn, status, match),
     h('label', { class: 'cx-label' }, 'Name', name),
     h('label', { class: 'cx-label' }, 'Muscle it works', group),
     h('label', { class: 'cx-label' }, 'How the weight works', load),
@@ -277,7 +283,7 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
   const groups = {};
   for (const ex of EXERCISES) {
     if (skip.has(ex.id) || ex.hidden || !isAvailable(ex, profile)) continue;
-    const m = SLOTS[slotsFor(ex.id)[0]]?.muscles[0] || 'other';
+    const m = mainMuscle(ex.id);
     (groups[m] = groups[m] || []).push(ex);
   }
   const list = h('div');
@@ -851,16 +857,22 @@ function renderWorkout() {
 
   const openRemove = (idx) => {
     const it = draft.items[idx], name = EX[it.exId].name;
-    const inPlan = store.program.days[draft.dayIdx].items.some((x) => x.exId === it.exId);
+    // The plan's matching spot: the same exercise, or, if it was swapped in just for today, the exercise it replaced.
+    const planItems = store.program.days[draft.dayIdx].items;
+    let pi = planItems.findIndex((x) => x.exId === it.exId);
+    if (pi < 0 && !it.added) pi = planItems.findIndex((x) => x.slot === it.slot && !draft.items.some((d) => d.exId === x.exId));
+    const planName = pi >= 0 ? EX[planItems[pi].exId].name : null;
     const remove = (fromPlan) => {
       draft.items.splice(idx, 1); save();
-      if (fromPlan) { const p = store.program; p.days[draft.dayIdx].items = p.days[draft.dayIdx].items.filter((x) => x.exId !== it.exId); store.program = p; }
-      removeMode = false; close(); toast(`Removed ${name}`); renderWorkout();
+      if (fromPlan && pi >= 0) { const p = store.program; p.days[draft.dayIdx].items.splice(pi, 1); store.program = p; }
+      removeMode = false; close(); toast(fromPlan ? `Removed ${planName || name} from every ${day.name}` : `Removed ${name} for today`); renderWorkout();
     };
     const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, `Remove ${name}?`),
       it.reps.some((r) => r !== '') ? h('p', { class: 'small muted', style: 'margin-top:6px' }, 'The sets you typed for it will be lost.') : null,
       h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => remove(false) }, 'Just today'),
-      inPlan ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => remove(true) }, 'Remove from my plan too') : null);
+      pi >= 0 ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => remove(true) }, `Today and every ${day.name} after`) : null,
+      pi >= 0 && planName !== name ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `${name} was swapped in today, so this takes ${planName} out of your plan.`) : null,
+      pi < 0 ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `It was only added for today, so it won't come back on your next ${day.name}.`) : null);
   };
 
   const openAdd = () => {
