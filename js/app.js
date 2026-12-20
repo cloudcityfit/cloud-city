@@ -100,7 +100,7 @@ function celebrate() {
 // Finish-workout video: one short cloud man clip, picked at random, plays full screen.
 // Tap anywhere to skip. The sound is mixed quiet so it never blasts over someone's music.
 // If the clip can't play (offline, slow signal, blocked), the cloud rush runs instead.
-const FINISH_VIDEOS = ['video/finish-powerup.mp4', 'video/finish-katana.mp4', 'video/finish-jungle.mp4'];
+const FINISH_VIDEOS = ['video/finish-powerup.mp4', 'video/finish-katana.mp4', 'video/finish-jungle.mp4', 'video/finish-punk.mp4'];
 function finishVideo(onDone) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return onDone();
   const vid = h('video', { src: FINISH_VIDEOS[Math.floor(Math.random() * FINISH_VIDEOS.length)], playsinline: '', preload: 'auto' });
