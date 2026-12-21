@@ -766,7 +766,7 @@ function renderToday() {
           h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
         h('div', { class: 'row' }, h('div', { class: 'center' }, h('div', { style: 'font-size:22px;font-weight:800' }, `🔥 ${streak}`), h('div', { class: 'tiny muted' }, `week streak`)),
           whyButton(['streak'], ctxFor(), 'sm'))),
-      program.daysPerWeek !== wk.planned ? h('p', { class: 'tiny muted', style: 'margin-top:8px' }, `Your new ${program.daysPerWeek}-day plan starts counting Monday.`) : null),
+      program.daysPerWeek !== wk.planned ? h('p', { class: 'tiny muted', style: 'margin-top:8px' }, `Your new ${program.daysPerWeek}-day plan starts counting ${new Date().getDay() === 1 ? 'next Monday' : 'Monday'}.`) : null),
     rest.urgent ? restPassCard(rest) : null, // Sunday with the streak at risk
     h('div', { class: 'section-title' }, draft ? 'In progress' : 'Next up'),
     h('div', { class: 'card' },
@@ -1138,9 +1138,18 @@ function totalCard(workouts) {
     h('div', { class: 'small muted' }, `${wk[k] ? `${wk[k].toLocaleString()} ${unit} this week` : 'Nothing yet this week'} · ${workouts.length} workout${workouts.length === 1 ? '' : 's'}`));
 }
 
-function arrowEl(t) {
-  const cls = t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'flat';
-  return h('span', { class: 'arrow ' + cls, 'aria-label': t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'no change' }, t.arrow);
+// What changed since the session before, in words: "+10 lb", "+2 reps", "same" or "new".
+function changeTag(exId, workouts) {
+  const hist = history(exId, workouts), t = trend(exId, workouts);
+  const a = hist[hist.length - 2]?.best, b = hist[hist.length - 1]?.best;
+  let text = 'new';
+  if (a && b) {
+    const dw = b.weight - a.weight, dr = b.reps - a.reps;
+    const sign = (n) => (n > 0 ? '+' : '−') + fmtW(Math.abs(n));
+    text = dw ? `${sign(dw)} lb` : dr ? `${sign(dr)} rep${Math.abs(dr) === 1 ? '' : 's'}` : 'same';
+  }
+  const cls = !a ? 'flat' : t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'flat';
+  return h('span', { class: 'chg ' + cls, title: 'Change since last time' }, text);
 }
 
 function renderProgress() {
@@ -1157,7 +1166,7 @@ function renderProgress() {
       const hist = history(id, workouts);
       const t = trend(id, workouts);
       const latest = hist[hist.length - 1]?.best, prev = hist[hist.length - 2]?.best;
-      return h('button', { class: 'lift', onclick: () => go('#/progress/' + id) }, arrowEl(t),
+      return h('button', { class: 'lift', onclick: () => go('#/progress/' + id) }, changeTag(id, workouts),
         h('div', { class: 'grow' }, h('b', {}, EX[id].name),
           h('div', { class: 'small muted' }, `${fmtSet(latest)}${t.dir > 0 && prev ? `, up from ${fmtSet(prev)}` : t.dir < 0 && prev ? `, was ${fmtSet(prev)}` : ''}`)),
         sparkline(strengthLine(id, workouts).points, t.dir) || h('span', { class: 'muted' }, '›'));
@@ -1183,7 +1192,7 @@ function renderLift(exId) {
   mount([
     topbar(ex.name, '#/progress'),
     h('div', { class: 'card' },
-      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'All-time best set'), h('h2', {}, fmtSet(best))), arrowEl(trend(exId, workouts))),
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'All-time best set'), h('h2', {}, fmtSet(best))), changeTag(exId, workouts)),
       hist.length ? h('div', { class: 'small muted', style: 'margin-top:14px' }, line.unit === 'reps' ? 'Reps over time' : 'Strength over time') : null,
       line.points.length ? lineChart(line.points, { unit: line.unit }) : null,
       h('p', { class: 'tiny muted', style: 'margin-top:8px' }, line.unit === 'reps' ? 'Reps on your best set each session.'
@@ -1645,6 +1654,18 @@ function recordVoice(w, who) {
   const watch = setInterval(() => { if (!bg.isConnected) { clearInterval(watch); cleanup(); } }, 400);
 }
 
+// Sends the app link with the crew code built in, through the phone's share screen (or copies it).
+async function inviteFriend() {
+  const url = location.origin + location.pathname + (store.crewCode ? '?crew=' + encodeURIComponent(store.crewCode) : '');
+  const text = 'Join my crew on Cloud City, the lifting app. Open this link on your phone:';
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Cloud City', text, url }); } catch { /* closed the share screen */ }
+    return;
+  }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Invite link copied. Paste it in a text.'); }
+  catch { prompt('Copy this invite link:', url); }
+}
+
 function renderCrew() {
   if (!store.crewMember) return renderCrewJoin();
   crewRefresh();
@@ -1733,6 +1754,7 @@ function renderCrew() {
     head,
     status, codeCard,
     boards,
+    h('button', { class: 'btn block', style: 'margin-top:14px', onclick: inviteFriend }, '📨 Invite a friend to the crew'),
     h('div', { class: 'section-title' }, 'Last 2 weeks'),
     feed && feed.workouts.length ? feed.workouts.map(post)
       : h('div', { class: 'card center stack' }, crewArt(), h('p', { class: 'small muted' }, feed ? 'No workouts in the last 2 weeks yet. Be the first.' : 'Your crew shows up here.')),
@@ -1809,6 +1831,14 @@ function renderMe() {
 }
 
 // ---------- boot ----------
+// An invite link (?crew=CODE) fills in the crew code, then the address is tidied so the code isn't left showing.
+{
+  const q = new URLSearchParams(location.search), code = q.get('crew');
+  if (code) {
+    if (!store.crewMember) store.crewCode = code.trim().slice(0, 40);
+    window.history.replaceState(null, '', location.pathname + (store.profile && !store.crewMember ? '#/crew' : location.hash));
+  }
+}
 window.addEventListener('hashchange', render);
 render();
 // Check the crew when the app opens or comes back to the front (new cheers, the Monday recap).
@@ -1833,7 +1863,23 @@ if (intro) {
 
 // Offline support. Skipped on this PC's test server so edits show up right away.
 const isDev = ['localhost', '127.0.0.1'].includes(location.hostname);
+// A new version installs in the background; a bar offers to load it now instead of on the next open.
+function showUpdateBar() {
+  if (document.querySelector('.update-bar')) return;
+  document.body.append(h('div', { class: 'update-bar', role: 'status' },
+    h('span', {}, 'Cloud City just got an update.'),
+    h('button', { class: 'btn small primary', onclick: () => location.reload() }, 'Load it')));
+}
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  if (isDev) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
-  else navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (isDev) {
+    navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
+    window.ccShowUpdate = showUpdateBar; // lets a test show the bar
+  } else {
+    const hadOne = !!navigator.serviceWorker.controller; // false on the very first visit: nothing to update
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadOne) showUpdateBar(); });
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      // Phones keep the app open for days, so look for a new version whenever it comes back on screen.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 }

@@ -191,6 +191,9 @@ button.lift { width: 100%; background: none; border: 0; border-top: 1px solid va
 .arrow.up { color: var(--up); }
 .arrow.down { color: var(--down); }
 .arrow.flat { color: var(--muted); }
+.chg { flex: none; min-width: 58px; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; text-align: center; white-space: nowrap; background: var(--surface-2, #1e1e1e); color: var(--muted); }
+.chg.up { color: var(--up); background: color-mix(in srgb, var(--up) 14%, transparent); }
+.chg.down { color: var(--down); background: color-mix(in srgb, var(--down) 14%, transparent); }
 .chart { width: 100%; height: auto; display: block; margin-top: 10px; }
 .histrow { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .histrow:first-child { border-top: 0; }
@@ -413,3 +416,6 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .voice-chip { background: var(--surface-2); border: 1px solid var(--line); color: var(--text); border-radius: 999px; padding: 8px 12px; font-size: 14px; cursor: pointer; min-height: 36px; }
 .voice-clock { text-align: center; font-size: 40px; font-weight: 800; margin: 16px 0 4px; font-variant-numeric: tabular-nums; }
 .btn.recording { background: var(--down); border-color: var(--down); color: #1a0000; }
+
+/* Bar offering a freshly installed version */
+.update-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 16px; background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--radius); font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
