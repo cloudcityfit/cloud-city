@@ -4,7 +4,7 @@ import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, vid
 import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
-import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, sendVoice, voiceUrl, deleteVoice } from './crew.js';
+import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, plannedDays, changePlan, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
   suggestion, lastEntry, history, trend, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
   improvementThisWeek, weekKey,
@@ -366,7 +366,8 @@ function switchProgram(next) {
     past.unshift({ ...cur, startedAt: cur.startedAt || cur.createdAt, endedAt: new Date().toISOString(), weeksDone: programWeek(cur) });
     store.pastPrograms = past.slice(0, 12);
   }
-  store.program = next; store.nextDay = 0; store.draft = null;
+  changePlan(() => { store.program = next; });
+  store.nextDay = 0; store.draft = null;
 }
 
 function restoreProgram(p) {
@@ -465,7 +466,7 @@ function topbar(title, back) {
   return h('header', { class: 'topbar' },
     back ? h('button', { class: 'back', 'aria-label': 'Back', onclick: () => (typeof back === 'string' ? go(back) : back === true ? window.history.back() : back()) }, h('span', { class: 'chev' }, '‹'), 'Back') : null,
     title ? h('h2', { class: 'grow' }, title)
-      : h('div', { class: 'brand grow' }, h('img', { src: FACE, alt: '' }), h('span', { class: 'brand-name', role: 'img', 'aria-label': 'Cloud City' })));
+      : h('div', { class: 'brand grow' }, h('span', { class: 'brand-name', role: 'img', 'aria-label': 'Cloud City' })));
 }
 
 function tabbar(active) {
@@ -676,8 +677,9 @@ function installCard() {
 
 function renderToday() {
   const profile = store.profile, program = store.program, workouts = store.workouts, draft = store.draft;
-  const wk = weekly(workouts, program.daysPerWeek);
+  const wk = weekly(workouts, plannedDays());
   const streak = myPoints().streak; // counts the rest pass, same as the crew board
+  const rest = restPassState();
   const nextIdx = store.nextDay % program.days.length;
   const day = program.days[nextIdx];
   const week = programWeek(program);
@@ -702,7 +704,7 @@ function renderToday() {
 
   mount([
     topbar(),
-    h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.png', alt: '' }),
+    h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-flex.png', alt: '', style: 'width:104px' }),
       h('div', {}, h('h1', {}, `Hey ${profile.name}`), h('p', { class: 'muted' }, wk.thisWeek >= wk.planned ? 'Week done. Nice work! ☁️' : 'Ready to get stronger?'))),
     h('div', { class: 'card', style: 'margin-top:16px' },
       h('div', { class: 'row between' },
@@ -710,17 +712,20 @@ function renderToday() {
           h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))),
           h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
         h('div', { class: 'row' }, h('div', { class: 'center' }, h('div', { style: 'font-size:22px;font-weight:800' }, `🔥 ${streak}`), h('div', { class: 'tiny muted' }, `week streak`)),
-          shieldButton(), whyButton(['streak'], ctxFor(), 'sm')))),
-    crewCards(),
-    offer,
+          whyButton(['streak'], ctxFor(), 'sm'))),
+      program.daysPerWeek !== wk.planned ? h('p', { class: 'tiny muted', style: 'margin-top:8px' }, `Your new ${program.daysPerWeek}-day plan starts counting Monday.`) : null),
+    rest.urgent ? restPassCard(rest) : null, // Sunday with the streak at risk
     h('div', { class: 'section-title' }, draft ? 'In progress' : 'Next up'),
     h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('h2', {}, `${(draft ? program.days[draft.dayIdx] : day).name} · ${(draft ? program.days[draft.dayIdx] : day).focus}`),
         h('span', { class: 'small muted' }, `~${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min`)),
+      h('button', { class: 'btn primary block', style: 'margin:12px 0 6px', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
       h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))),
-      h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
       draft ? null : h('div', { class: 'center' }, h('button', { class: 'linkbtn', onclick: otherDays }, 'Do a different day'))),
     h('div', { class: 'center', style: 'margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => go('#/plan') }, `See my whole plan · week ${Math.min(week, 8)} of 8`)),
+    crewCards(),
+    rest.urgent ? null : restPassCard(rest),
+    offer,
     installCard(),
   ], { tabs: 'today' });
 }
@@ -959,11 +964,11 @@ function renderWorkout() {
 
 // ---------- workout finished ----------
 function renderDone(id) {
-  const workouts = store.workouts, program = store.program, profile = store.profile;
+  const workouts = store.workouts, profile = store.profile;
   const w = workouts.find((x) => x.id === id);
   if (!w) return go('#/today');
   const bests = JSON.parse(sessionStorage.getItem('cc:lastBests') || '[]').filter((b) => b.prev); // first-ever numbers are not "new bests"
-  const wk = weekly(workouts, program.daysPerWeek);
+  const wk = weekly(workouts, plannedDays());
   const party = sessionStorage.getItem('cc:celebrate') === '1';
   sessionStorage.removeItem('cc:celebrate');
   if (party) setTimeout(celebrate, 650); // starts as the clouds clear
@@ -973,7 +978,7 @@ function renderDone(id) {
     h('p', { class: 'center muted', style: 'margin-top:6px' }, `${w.dayName} saved.`),
     h('div', { class: 'card', style: 'margin-top:18px' },
       h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
-      wk.thisWeek >= wk.planned ? h('p', { class: 'small', style: 'margin-top:8px;color:var(--up)' }, `Week complete! 🔥 ${myPoints().streak}-week streak`) : null),
+      wk.thisWeek >= wk.planned ? h('p', { class: 'small', style: 'margin-top:8px;color:var(--up)' }, myPoints().streak ? `Week complete! 🔥 ${myPoints().streak}-week streak` : 'Week complete!') : null),
     bests.length ? h('div', { class: 'card' }, h('h3', {}, '🏆 New bests'),
       h('ul', { class: 'exlist' }, bests.map((b) => h('li', {}, h('span', {}, EX[b.exId].name), h('span', { class: 'sets', style: 'color:var(--up)' }, fmtSet(b.best)))))) : null,
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => go('#/today') }, 'Done'))),
@@ -1185,7 +1190,7 @@ function crewPoints() {
 }
 
 const POINT_KEY = [
-  ['🏋️ Workout', '10 each, first 3 of the week'],
+  ['🏋️ Workout', '10 each, one a day, first 3 of the week'],
   ['✅ Hit your weekly plan', '15'],
   ['⭐ New personal best', '3 each, up to 15'],
   ['🔥 Streak', '+5 per week in a row, up to +20'],
@@ -1248,7 +1253,7 @@ const recapDue = () => { const p = crewPoints(); return !!(store.crewMember && p
 
 // Cards on the Today screen: new cheers, and the Monday recap of last week's board.
 function crewCards() {
-  if (!store.crewMember || !store.crewFeed) { const rest = restReminder(); return rest ? [rest] : []; }
+  if (!store.crewMember || !store.crewFeed) return [];
   const feed = store.crewFeed, me = store.crewMember.id, out = [];
   const names = Object.fromEntries(feed.members.map((m) => [m.id, m.name]));
   const fresh = newCheers();
@@ -1268,8 +1273,6 @@ function crewCards() {
       h('div', { class: 'row between' }, h('h3', {}, fresh.every((c) => c.id) ? '🎤 New voice notes' : '💪 New respect'), h('button', { class: 'linkbtn', onclick: seen, 'aria-label': 'Dismiss' }, '✕')),
       lines, h('button', { class: 'btn small', style: 'margin-top:10px', onclick: () => { markCheersSeen(); go('#/crew'); } }, fresh.some((c) => c.id) ? 'Listen' : 'See the crew')));
   }
-  const rest = restReminder();
-  if (rest) out.push(rest);
   if (recapDue()) {
     const p = crewPoints();
     const prev = ranked(p.prev), champs = champsOf(p), mine = prev.find((r) => r.member === me);
@@ -1291,61 +1294,55 @@ function crewCards() {
 
 // ---------- rest pass ----------
 // Once every 6 weeks you can choose a week off without losing your streak (js/engine/points.js).
-function passLabel(pass, long = false) {
-  if (pass.usingNow) return long ? 'Rest pass in use this week' : 'in use';
-  if (pass.ready) return long ? 'Rest pass ready' : 'ready';
-  return long ? `Rest pass back in ${pass.back} week${pass.back === 1 ? '' : 's'}` : `${pass.back} wk${pass.back === 1 ? '' : 's'}`;
+function passLabel(pass) {
+  if (pass.usingNow) return 'Rest pass in use this week';
+  if (pass.ready) return 'Rest pass ready';
+  return `Rest pass back in ${pass.back} week${pass.back === 1 ? '' : 's'}`;
 }
 
 function setRestPass(on) {
   const now = weekKey(new Date());
   const passes = store.restPasses.filter((k) => k !== now);
   store.restPasses = on ? [...passes, now] : passes;
-  store.restReminderSeen = now;
   toast(on ? '🛡️ Rest week on. Your streak is safe.' : "🛡️ Rest pass saved for later.");
   render();
   syncCrew().catch(() => {});
 }
 
-function shieldButton() {
-  const pass = myPoints().pass;
-  return h('button', { class: 'shield' + (pass.usingNow ? ' using' : pass.ready ? ' ready' : ''), onclick: restPassSheet, 'aria-label': 'Rest pass: ' + passLabel(pass, true) },
-    h('div', { class: 'ico' }, '🛡️'), h('div', { class: 'tiny muted' }, passLabel(pass)));
+// What the pass can do right now: status label, plain explanation, and the button (if there is one).
+function restPassState() {
+  const pts = myPoints(), pass = pts.pass, thisWeek = pts.weeks[pts.weeks.length - 1];
+  const streak = `🔥 ${pts.streak}-week streak`;
+  // Quiet button, so it doesn't compete with Start workout; gold only when the streak is about to end.
+  const use = (urgent) => h('button', { class: 'btn small' + (urgent ? ' primary' : ''), onclick: () => setRestPass(true) }, 'Use my rest pass this week');
+  if (pass.usingNow) {
+    return { cls: 'using', status: 'In use', text: `You're off this week and your ${streak} is safe. Hit your plan anyway and you get the pass back.`,
+      btn: h('button', { class: 'btn small', onclick: () => setRestPass(false) }, "Undo, I'll train this week") };
+  }
+  if (!pass.ready) return { cls: '', status: `Back in ${pass.back} week${pass.back === 1 ? '' : 's'}`, text: 'You get one week off every 6 weeks without losing your streak. Yours is recharging.' };
+  if (thisWeek.hit) return { cls: 'ready', status: 'Ready', text: "Lets you take a week off without losing your streak. You hit your plan this week, so save it for later." };
+  if (!pts.streak) return { cls: 'ready', status: 'Ready', text: 'Lets you take a week off without losing your streak. Hit your weekly plan to start a streak first.' };
+  if (new Date().getDay() === 0) {
+    const need = Math.max(plannedDays(), 2);
+    return { cls: 'ready', status: 'Ready', urgent: true, title: 'Your streak ends tonight', text: `You've done ${thisWeek.real} of ${need} workouts. Squeeze one in, or use your rest pass to keep your ${streak}.`, btn: use(true) };
+  }
+  return { cls: 'ready', status: 'Ready', text: `Sick, traveling or slammed? Take this week off and keep your ${streak}. You get one every 6 weeks.`, btn: use() };
+}
+
+// Its own block on Today.
+function restPassCard(s) {
+  return h('div', { class: 'card rest-card ' + s.cls },
+    h('div', { class: 'row between' }, h('h3', {}, `🛡️ ${s.title || 'Rest pass'}`), h('span', { class: 'rest-status' }, s.status)),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, s.text),
+    s.btn ? h('div', { style: 'margin-top:12px' }, s.btn) : null);
 }
 
 function restPassSheet() {
-  const pts = myPoints(), pass = pts.pass, thisWeek = pts.weeks[pts.weeks.length - 1];
-  let msg, btn = null;
-  if (pass.usingNow) {
-    msg = `You're using it this week. Your 🔥 ${pts.streak}-week streak is safe even if you don't hit your plan. If you hit your plan anyway, you get the pass back.`;
-    btn = h('button', { class: 'btn block', onclick: () => setRestPass(false) }, "Undo, I'll train this week");
-  } else if (thisWeek.hit) {
-    msg = "You already hit your plan this week, so you don't need it. It stays saved for later.";
-  } else if (!pass.ready) {
-    msg = `It's recharging. It's back in ${pass.back} week${pass.back === 1 ? '' : 's'}.`;
-  } else if (!pts.streak) {
-    msg = "It's ready, but you don't have a streak to protect yet. Hit your plan this week to start one.";
-  } else {
-    msg = `It's ready. Take this week off and your 🔥 ${pts.streak}-week streak stays alive. You won't get plan points this week.`;
-    btn = h('button', { class: 'btn primary block', onclick: () => setRestPass(true) }, 'Use my rest pass this week');
-  }
-  openSheet({ closeLabel: btn ? 'Not now' : 'Got it' }, h('h2', {}, '🛡️ Rest pass'),
-    h('p', { class: 'small muted', style: 'margin-top:6px' }, 'One rest week every 6 weeks, for when you are sick, traveling or just slammed. Use it any time before the week ends Sunday night, and undo it until then.'),
-    h('p', { style: 'margin-top:12px' }, msg),
-    btn ? h('div', { style: 'margin-top:14px' }, btn) : null);
-}
-
-// Sunday: if the plan isn't done and the pass could save the streak, ask once.
-function restReminder() {
-  if (new Date().getDay() !== 0) return null;
-  const pts = myPoints(), pass = pts.pass, thisWeek = pts.weeks[pts.weeks.length - 1];
-  if (thisWeek.hit || !pts.streak || !pass.ready || pass.usingNow || store.restReminderSeen === pts.now) return null;
-  const need = Math.max(store.program?.daysPerWeek || 3, 2);
-  return h('div', { class: 'card crew-note' },
-    h('div', { class: 'row between' }, h('h3', {}, `🛡️ Your 🔥 ${pts.streak}-week streak ends tonight`),
-      h('button', { class: 'linkbtn', onclick: () => { store.restReminderSeen = pts.now; render(); }, 'aria-label': 'Dismiss' }, '✕')),
-    h('p', { class: 'small', style: 'margin-top:6px' }, `You've done ${thisWeek.real} of ${need} workouts this week. Squeeze one in, or use your rest pass to keep the streak.`),
-    h('button', { class: 'btn small primary', style: 'margin-top:10px', onclick: () => setRestPass(true) }, 'Use my rest pass'));
+  const s = restPassState();
+  openSheet({ closeLabel: s.btn ? 'Not now' : 'Got it' },
+    h('div', { class: 'row between' }, h('h2', {}, '🛡️ Rest pass'), h('span', { class: 'rest-status' }, s.status)),
+    h('p', { style: 'margin-top:12px' }, s.text),
+    s.btn ? h('div', { style: 'margin-top:14px' }, s.btn) : null);
 }
 
 // ---------- voice notes ----------
@@ -1501,12 +1498,12 @@ function renderCrew() {
         h('p', { class: 'small', style: 'margin-top:10px' }, catchLine(p.now, me, nameOf)),
         myRow ? h('p', { class: 'tiny muted', style: 'margin-top:6px' }, `Your week: 🏋️ ${myRow.work} + ✅ ${myRow.plan} + ⭐ ${myRow.bests} + 🔥 ${myRow.streak} + 💪 ${myRow.social}`) : null,
         h('p', { class: 'tiny muted', style: 'margin-top:4px' }, `🔥 ${local.streak}-week streak · `,
-          h('button', { class: 'linkbtn tiny', style: 'padding:0', onclick: restPassSheet }, `🛡️ ${passLabel(local.pass, true)}`)),
+          h('button', { class: 'linkbtn tiny', style: 'padding:0', onclick: restPassSheet }, `🛡️ ${passLabel(local.pass)}`)),
         h('p', { class: 'tiny muted', style: 'margin-top:4px' }, 'Resets every Monday.'),
         drop('key', 'How points work',
           h('ul', { class: 'exlist' }, POINT_KEY.map(([what, pts]) => h('li', {}, h('span', {}, what), h('b', {}, pts)))),
           h('p', { class: 'tiny muted', style: 'margin-top:8px' }, 'A workout counts when it has at least 2 exercises and 6 sets. The plan bonus needs at least 2 workouts. Your streak pays out in weeks you hit your plan. Respect and voice notes count up to 10 points a week.'),
-          h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '🛡️ Rest pass: once every 6 weeks, tap the shield on the Today screen to take a week off without losing your streak.'),
+          h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '🛡️ Rest pass: once every 6 weeks, take a week off without losing your streak. Use it on the Today screen.'),
           h('p', { class: 'tiny muted', style: 'margin-top:6px' }, 'The board resets every Monday. Lifetime points never reset.'))),
       h('div', { class: 'section-title' }, 'Last week'),
       h('div', { class: 'card' },
@@ -1552,7 +1549,7 @@ function renderMe() {
     try {
       const data = JSON.parse(await f.text());
       if (!confirm('Restore this backup? It replaces what is on this phone now.')) return;
-      store.importAll(data); toast('Backup restored'); render();
+      store.importAll(data); registerCustom(store.customEx); setupState = null; toast('Backup restored'); render();
     } catch (err) { toast('That file is not a Cloud City backup'); }
   } });
   mount([
@@ -1582,7 +1579,7 @@ function renderMe() {
     h('div', { class: 'card captain-tip' },
       h('img', { src: 'img/cloudman-captain.png', alt: 'Cloud Captain' }),
       h('div', {},
-        h('div', { class: 'captain-label' }, 'Cloud Captain tip'),
+        h('div', { class: 'captain-label' }, 'Cloud Captain tips'),
         h('p', {}, 'Cloud City tracks the workouts you do every week, so your progress is easy to see. It isn\'t the limit.'),
         h('p', {}, 'Extra energy? Throw in a few more exercises. You don\'t have to log them. Sauna, cold plunge, a walk or a pickup game all count too, and none of it needs to go in the app.'),
         h('p', {}, h('b', {}, 'Don\'t skip your back extension.'), ' Charles Poliquin, the strength coach who trained Olympic medalists in many different sports, called a weak lower back the number one thing holding athletes back. It\'s the bridge between your upper and lower body. When it\'s weak, power leaks out on every big lift.'),

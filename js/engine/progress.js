@@ -148,18 +148,11 @@ export function weekKey(d) {
   return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
 }
 
-// { thisWeek, planned, streak } — streak counts weeks in a row that hit the plan.
+// { thisWeek, planned } — thisWeek is how many days you trained this week (two workouts in a day count once).
 export function weekly(workouts, planned, now = new Date()) {
-  const counts = {};
-  for (const w of workouts) { const k = weekKey(w.date); counts[k] = (counts[k] || 0) + 1; }
   const thisKey = weekKey(now);
-  const thisWeek = counts[thisKey] || 0;
-  let streak = 0;
-  const d = weekStart(now);
-  d.setDate(d.getDate() - 7);
-  while ((counts[weekKey(d)] || 0) >= planned) { streak++; d.setDate(d.getDate() - 7); }
-  if (thisWeek >= planned) streak++;
-  return { thisWeek, planned, streak };
+  const days = new Set(workouts.filter((w) => weekKey(w.date) === thisKey).map((w) => new Date(w.date).toDateString()));
+  return { thisWeek: days.size, planned };
 }
 
 export function programWeek(program, now = new Date()) {

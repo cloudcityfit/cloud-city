@@ -45,11 +45,12 @@ p { margin: 0; }
 
 /* Top bar */
 .topbar { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; min-height: 40px; }
-.topbar .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: 0.02em; }
-.topbar .brand img { width: 32px; height: 32px; border-radius: 50%; }
-/* Simpler lettering (img/logo-cloud-city-light.png) for everyday screens; flat, no effects. */
-.brand-name { display: block; height: 24px; aspect-ratio: 800 / 211; background: #f6f2ea;
-  -webkit-mask: url(../img/logo-cloud-city-light.png) left center / contain no-repeat; mask: url(../img/logo-cloud-city-light.png) left center / contain no-repeat; }
+.topbar .brand { display: flex; align-items: center; justify-content: center; }
+/* With a Back button, pad the other side so the lettering stays in the middle of the screen (less on tiny phones). */
+.topbar .back + .brand { padding-right: clamp(0px, calc(100vw - 285px), 80px); }
+/* Same spiky lettering as the opening animation, in off-white; flat, no effects. */
+.back + .brand .brand-name { height: 46px; } /* leaves room for the Back button */
+.brand-name { display: block; height: 57.5px; aspect-ratio: 1000 / 291; background: url(../img/logo-cloud-city.svg) left center / contain no-repeat; }
 .topbar .back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px 0 8px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--surface); font-size: 15px; font-weight: 700; cursor: pointer; flex: none; }
 .topbar .back .chev { font-size: 24px; line-height: 1; margin-top: -3px; }
@@ -396,11 +397,9 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .crew-drop-body .exlist { margin-top: 4px; }
 .tabbar a { position: relative; }
 .tabbar a.dot::after { content: ''; position: absolute; top: 9px; left: calc(50% + 9px); width: 9px; height: 9px; border-radius: 50%; background: var(--down); box-shadow: 0 0 0 2px #0a0a0a; }
-/* rest pass shield (Today) */
-.shield { background: none; border: 0; padding: 0 2px; cursor: pointer; text-align: center; color: inherit; min-width: 44px; }
-.shield .ico { font-size: 22px; line-height: 1.2; filter: grayscale(1); opacity: 0.45; }
-.shield.ready .ico, .shield.using .ico { filter: none; opacity: 1; }
-.shield.using .tiny { color: var(--accent); }
+/* rest pass block (Today) */
+.rest-status { flex: none; font-size: 13px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+.rest-card.ready .rest-status, .rest-card.using .rest-status { color: var(--accent); border-color: var(--accent); }
 /* voice notes */
 .voice-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .voice-wrap { display: inline-flex; align-items: center; gap: 2px; }

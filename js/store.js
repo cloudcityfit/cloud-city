@@ -28,6 +28,10 @@ export const store = {
   get pastPrograms() { return read('pastPrograms', []); },
   set pastPrograms(v) { write('pastPrograms', v); },
 
+  // Days a week by week: [{ week (Monday key), days }]. null until js/crew.js first builds it.
+  get planLog() { return read('planLog', null); },
+  set planLog(v) { write('planLog', v); },
+
   get workouts() { return read('workouts', []); },
   addWorkout(w) {
     const all = this.workouts;
@@ -84,11 +88,9 @@ export const store = {
   get crewRecapSeen() { return read('crewRecapSeen', ''); },
   set crewRecapSeen(v) { write('crewRecapSeen', v); },
 
-  // Weeks (Monday keys) I chose to use my rest pass, and the week I last dismissed the Sunday reminder.
+  // Weeks (Monday keys) I chose to use my rest pass.
   get restPasses() { return read('restPasses', []); },
   set restPasses(v) { write('restPasses', v); },
-  get restReminderSeen() { return read('restReminderSeen', ''); },
-  set restReminderSeen(v) { write('restReminderSeen', v); },
 
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },
@@ -104,6 +106,7 @@ export const store = {
   importAll(backup) {
     if (!backup || backup.app !== 'cloud-city' || !backup.data) throw new Error('Not a Cloud City backup file');
     for (const [k, v] of Object.entries(backup.data)) write(k, v);
+    if (!backup.data.planLog) localStorage.removeItem(PREFIX + 'planLog'); // older backup: rebuild it from its own routines
   },
   resetAll() {
     Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));

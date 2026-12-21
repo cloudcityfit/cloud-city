@@ -7,6 +7,7 @@ export const PTS = {
   workoutsCounted: 3, // ...for the first 3 of the week (3 days is the minimum effective dose; extra days earn no extra)
   minExercises: 2,    // a workout counts with at least 2 exercises
   minSets: 6,         // and at least 6 sets
+  oneADayFrom: '2026-12-21', // from this week on, one workout a day counts (earlier weeks keep their old count)
   plan: 15,           // hit your weekly plan...
   planMin: 2,         // ...which always means at least 2 workouts
   best: 3, bestsMax: 15,
@@ -24,14 +25,48 @@ export function countsAsWorkout(w) {
 
 const nextWeek = (d) => { const x = new Date(d); x.setDate(x.getDate() + 7); return weekStart(x); };
 
+const dayKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+
+// ---------- which weekly plan each week is judged by ----------
+// log: [{ week, days }], oldest first; each entry holds from that week on. Without it, changing your days a week
+// would re-judge every past week and wipe the streak.
+export function planInWeek(log, key, fallback = 3) {
+  let days = log.length ? log[0].days : fallback;
+  for (const e of log) if (e.week <= key) days = e.days;
+  return days;
+}
+
+// A new plan counts right away if nothing is logged yet this week, otherwise from next Monday
+// (so nobody can drop their days on Sunday to "hit" the plan).
+export function logPlan(log, days, workouts, now = new Date()) {
+  const cur = weekKey(now), at = new Date(now).toISOString();
+  const trained = (workouts || []).some((w) => w && w.date && w.date < at && weekKey(w.date) === cur);
+  const from = trained ? weekKey(nextWeek(weekStart(now))) : cur;
+  const kept = log.filter((e) => e.week < from);
+  // Replacing the only entry: workouts from before this week still belong to the old plan.
+  const first = (workouts || []).reduce((m, w) => (w && w.date && (!m || w.date < m) ? w.date : m), '');
+  if (!kept.length && log.length && first && weekKey(first) < from) kept.push({ week: weekKey(first), days: log[0].days });
+  return kept.length && kept[kept.length - 1].days === days ? kept : [...kept, { week: from, days }];
+}
+
+// First time only: rebuild the log from the current routine and the saved past ones.
+export function seedPlanLog(program, past, workouts) {
+  const old = (past || []).filter((p) => p && p.endedAt).sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+  return [...old, program].reduce((log, p, i) => {
+    const at = i ? old[i - 1].endedAt : p.startedAt || p.createdAt || new Date().toISOString();
+    return logPlan(log, p.daysPerWeek, workouts, new Date(at));
+  }, []);
+}
+
 // Every week from the first workout to this week, with its points (cheers come from the crew helper).
 // passes: the weeks (Monday keys) the person chose to use their rest pass. A pass only counts in a week they missed
 // their plan, and only if it has recharged (6 weeks since the last one); hitting the plan anyway gives it back.
+// planned: days a week, or a function that gives the days for a week key.
 // Returns { weeks: [{ week, real, work, plan, bests, streak, hit, passUsed }], now, streak, pass: { ready, back, usingNow } }.
 export function weekPoints(workouts, planned, now = new Date(), passes = []) {
   const passSet = new Set(passes || []);
   const list = (workouts || []).filter((w) => w && w.date && Array.isArray(w.entries)).sort((a, b) => a.date.localeCompare(b.date));
-  const need = Math.max(planned || 3, PTS.planMin);
+  const needIn = (k) => Math.max((typeof planned === 'function' ? planned(k) : planned) || 3, PTS.planMin);
   const nowKey = weekKey(now);
 
   // Count real workouts and new bests per week. A best beats every earlier set of that exercise (not a first try).
@@ -47,8 +82,13 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
       if (prev == null || b.score > prev) top[e.exId] = b.score;
     }
     const k = weekKey(w.date);
-    const cell = byWeek[k] || (byWeek[k] = { real: 0, bests: 0 });
-    if (countsAsWorkout(w)) { cell.real++; cell.bests += bests; }
+    const cell = byWeek[k] || (byWeek[k] = { real: 0, bests: 0, days: new Set() });
+    if (countsAsWorkout(w)) {
+      const day = dayKey(w.date);
+      if (k < PTS.oneADayFrom || !cell.days.has(day)) cell.real++;
+      cell.days.add(day);
+      cell.bests += bests;
+    }
   }
 
   const weeks = [];
@@ -58,7 +98,7 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
   for (; ; d = nextWeek(d), i++) {
     const k = weekKey(d);
     const cell = byWeek[k] || { real: 0, bests: 0 };
-    const hit = cell.real >= need;
+    const hit = cell.real >= needIn(k);
     const current = k === nowKey;
     let passUsed = false;
     if (hit) streak++;

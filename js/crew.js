@@ -3,7 +3,7 @@
 // the crew only ever gets short summaries (day, exercises, sets, new bests), never weights.
 import { store } from './store.js';
 import { newBests, weekly, weekKey, improvementThisWeek } from './engine/progress.js';
-import { weekPoints } from './engine/points.js';
+import { weekPoints, planInWeek, logPlan, seedPlanLog } from './engine/points.js';
 
 export const HELPER_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
 // Testing on this PC only: a stand-in helper can be named in localStorage 'cc:dev:helper'. Ignored on the live site.
@@ -41,14 +41,27 @@ export function summaries(workouts, now = new Date()) {
   }));
 }
 
-export const plannedDays = () => Math.min(7, Math.max(1, store.program?.daysPerWeek || 3));
+function planLog() {
+  if (!store.planLog && store.program) store.planLog = seedPlanLog(store.program, store.pastPrograms, store.workouts);
+  return store.planLog || [];
+}
+// Call around a routine switch: change() puts the new routine in store.program.
+export function changePlan(change) {
+  const log = planLog();
+  change();
+  store.planLog = logPlan(log, store.program.daysPerWeek, store.workouts);
+}
+const planIn = (log) => (week) => Math.min(7, Math.max(1, planInWeek(log, week)));
+
+// Days a week this week is judged by. After a mid-week change that is still the old number until Monday.
+export const plannedDays = (now = new Date()) => planIn(planLog())(weekKey(now));
 
 // This phone's points for every week of its history (see js/engine/points.js).
-export const myPoints = (now = new Date()) => weekPoints(store.workouts, plannedDays(), now, store.restPasses);
+export const myPoints = (now = new Date()) => weekPoints(store.workouts, planIn(planLog()), now, store.restPasses);
 
 export function weekStats(now = new Date(), pts = myPoints(now)) {
   const workouts = store.workouts.filter((w) => w && w.date && Array.isArray(w.entries));
-  const planned = plannedDays();
+  const planned = plannedDays(now);
   const wk = weekly(workouts, planned, now);
   const imp = improvementThisWeek(workouts, now);
   return {
