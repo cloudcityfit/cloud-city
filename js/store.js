@@ -78,6 +78,18 @@ export const store = {
   get crewFeed() { return read('crewFeed', null); },
   set crewFeed(v) { if (v) write('crewFeed', v); else localStorage.removeItem(PREFIX + 'crewFeed'); },
 
+  // Which cheers on my workouts I've already seen, and the week whose Monday recap I've seen.
+  get crewCheersSeen() { return read('crewCheersSeen', null); },
+  set crewCheersSeen(v) { write('crewCheersSeen', v); },
+  get crewRecapSeen() { return read('crewRecapSeen', ''); },
+  set crewRecapSeen(v) { write('crewRecapSeen', v); },
+
+  // Weeks (Monday keys) I chose to use my rest pass, and the week I last dismissed the Sunday reminder.
+  get restPasses() { return read('restPasses', []); },
+  set restPasses(v) { write('restPasses', v); },
+  get restReminderSeen() { return read('restReminderSeen', ''); },
+  set restReminderSeen(v) { write('restReminderSeen', v); },
+
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },
 

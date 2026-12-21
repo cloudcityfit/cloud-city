@@ -4,7 +4,7 @@ import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, vid
 import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
-import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew } from './crew.js';
+import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
   suggestion, lastEntry, history, trend, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
   improvementThisWeek, weekKey,
@@ -469,7 +469,8 @@ function topbar(title, back) {
 }
 
 function tabbar(active) {
-  const tab = (id, ico, label) => h('a', { href: '#/' + id, class: active === id ? 'on' : '' }, h('span', { class: 'ico' }, ico), label);
+  const dot = active !== 'crew' && newCheers().length ? 'crew' : '';
+  const tab = (id, ico, label) => h('a', { href: '#/' + id, class: (active === id ? 'on' : '') + (dot === id ? ' dot' : '') }, h('span', { class: 'ico' }, ico), label);
   return h('div', { class: 'tabbar' }, h('nav', {}, tab('today', '🏋️', 'Today'), tab('progress', '📈', 'Progress'), tab('crew', '☁️', 'Cloud Crew'), tab('me', '🙂', 'Me')));
 }
 
@@ -676,6 +677,7 @@ function installCard() {
 function renderToday() {
   const profile = store.profile, program = store.program, workouts = store.workouts, draft = store.draft;
   const wk = weekly(workouts, program.daysPerWeek);
+  const streak = myPoints().streak; // counts the rest pass, same as the crew board
   const nextIdx = store.nextDay % program.days.length;
   const day = program.days[nextIdx];
   const week = programWeek(program);
@@ -707,7 +709,9 @@ function renderToday() {
         h('div', {}, h('div', { class: 'small muted' }, 'This week'), h('div', { class: 'row', style: 'margin-top:6px' },
           h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))),
           h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
-        h('div', { class: 'row' }, h('div', { class: 'center' }, h('div', { style: 'font-size:22px;font-weight:800' }, `🔥 ${wk.streak}`), h('div', { class: 'tiny muted' }, `week streak`)), whyButton(['streak'], ctxFor(), 'sm')))),
+        h('div', { class: 'row' }, h('div', { class: 'center' }, h('div', { style: 'font-size:22px;font-weight:800' }, `🔥 ${streak}`), h('div', { class: 'tiny muted' }, `week streak`)),
+          shieldButton(), whyButton(['streak'], ctxFor(), 'sm')))),
+    crewCards(),
     offer,
     h('div', { class: 'section-title' }, draft ? 'In progress' : 'Next up'),
     h('div', { class: 'card' },
@@ -969,7 +973,7 @@ function renderDone(id) {
     h('p', { class: 'center muted', style: 'margin-top:6px' }, `${w.dayName} saved.`),
     h('div', { class: 'card', style: 'margin-top:18px' },
       h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
-      wk.thisWeek >= wk.planned ? h('p', { class: 'small', style: 'margin-top:8px;color:var(--up)' }, `Week complete! 🔥 ${wk.streak}-week streak`) : null),
+      wk.thisWeek >= wk.planned ? h('p', { class: 'small', style: 'margin-top:8px;color:var(--up)' }, `Week complete! 🔥 ${myPoints().streak}-week streak`) : null),
     bests.length ? h('div', { class: 'card' }, h('h3', {}, '🏆 New bests'),
       h('ul', { class: 'exlist' }, bests.map((b) => h('li', {}, h('span', {}, EX[b.exId].name), h('span', { class: 'sets', style: 'color:var(--up)' }, fmtSet(b.best)))))) : null,
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => go('#/today') }, 'Done'))),
@@ -1103,7 +1107,10 @@ function crewRefresh(force = false) {
   crewStatus = 'loading';
   syncCrew()
     .then(() => { crewStatus = ''; }, (e) => { crewStatus = e.status === 401 ? 'code' : 'offline'; })
-    .finally(() => { if (location.hash.startsWith('#/crew')) renderCrew(); });
+    .finally(() => {
+      if (location.hash.startsWith('#/crew')) renderCrew();
+      else if (/^(#\/today)?$/.test(location.hash) && store.program && !document.querySelector('.sheet-bg') && (newCheers().length || recapDue())) render();
+    });
 }
 
 function relDay(iso) {
@@ -1142,7 +1149,7 @@ function renderCrewJoin() {
     topbar('Cloud Crew'),
     h('div', { class: 'card center stack' }, crewArt(),
       h('h2', {}, 'Join your crew'),
-      h('p', { class: 'muted small' }, "See your crew's workouts from the last 2 weeks, cheer them on 💪, and battle it out on the weekly board. It resets every Monday.")),
+      h('p', { class: 'muted small' }, "See your crew's workouts from the last 2 weeks, show them respect 💪, leave voice notes 🎤 and battle it out on the weekly board. It resets every Monday.")),
     h('div', { class: 'card stack' },
       h('label', { class: 'cx-label' }, 'Your name', name),
       h('label', { class: 'cx-label' }, 'Crew code', code),
@@ -1159,7 +1166,282 @@ function doCheer(w, on, ev) {
   if (on) { cloudBurst(ev.clientX, ev.clientY); navigator.vibrate?.(10); }
   renderCrew();
   cheer(w, on).then(() => { if (location.hash.startsWith('#/crew')) renderCrew(); },
-    () => { toast("Couldn't send that cheer. Try again in a bit."); crewRefresh(true); });
+    () => { toast("Couldn't send that. Try again in a bit."); crewRefresh(true); });
+}
+
+// ---------- crew points board ----------
+const MEDALS = ['🥇', '🥈', '🥉'];
+const ptsTxt = (n) => `${n.toLocaleString()} pt${n === 1 ? '' : 's'}`;
+const ordinal = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+// Rank = 1 + how many have more points, so ties share a medal.
+const ranked = (rows) => [...rows].sort((a, b) => b.pts - a.pts).map((r, _, all) => ({ ...r, rank: 1 + all.filter((x) => x.pts > r.pts).length }));
+// Last week's champs come from the helper (a week needs at least 2 people in the crew to have a champ).
+const champsOf = (p) => ranked(p.prev).filter((r) => (p.champs || []).includes(r.member));
+// The helper's points for this week; null until the crew loads (or while the saved copy is from an older week).
+function crewPoints() {
+  const p = store.crewFeed?.points;
+  return p && p.week === weekKey(new Date()) ? p : null;
+}
+
+const POINT_KEY = [
+  ['🏋️ Workout', '10 each, first 3 of the week'],
+  ['✅ Hit your weekly plan', '15'],
+  ['⭐ New personal best', '3 each, up to 15'],
+  ['🔥 Streak', '+5 per week in a row, up to +20'],
+  ['💪 Show respect', '1'],
+  ['🎤 Leave a voice note', '2'],
+  ['👑 Finish #1 for the week', '+10 lifetime points'],
+];
+
+// A dropdown that stays open when the screen redraws after the crew loads.
+const openDrops = {};
+function drop(id, summary, ...kids) {
+  const d = h('details', { class: 'crew-drop' }, h('summary', {}, summary), h('div', { class: 'crew-drop-body' }, ...kids));
+  d.open = !!openDrops[id];
+  d.addEventListener('toggle', () => { openDrops[id] = d.open; });
+  return d;
+}
+
+function boardList(rows, me, nameOf) {
+  const r = ranked(rows);
+  const top = r.filter((x) => x.rank <= 3 && x.pts > 0);
+  const mine = r.find((x) => x.member === me);
+  const items = top.map((x) => h('li', { class: x.member === me ? 'me' : '' }, h('span', {}, `${MEDALS[x.rank - 1]} ${nameOf(x.member)}`), h('b', {}, ptsTxt(x.pts))));
+  if (mine && !top.includes(mine)) {
+    items.push(h('li', { class: 'me' }, h('span', {}, mine.pts > 0 ? `${ordinal(mine.rank)} · You` : 'You'), h('b', {}, mine.pts > 0 ? ptsTxt(mine.pts) : 'no points yet')));
+  }
+  return items.length ? h('ul', { class: 'exlist board' }, items) : h('p', { class: 'small muted', style: 'margin-top:8px' }, 'No points yet.');
+}
+
+function catchLine(rows, me, nameOf) {
+  const mine = rows.find((x) => x.member === me);
+  if (!mine) return null;
+  const others = rows.filter((x) => x.member !== me);
+  const ahead = others.filter((x) => x.pts > mine.pts);
+  if (ahead.length) {
+    const next = Math.min(...ahead.map((x) => x.pts));
+    return `You're ${ptsTxt(next - mine.pts)} behind ${andList(ahead.filter((x) => x.pts === next).map((x) => nameOf(x.member)))}.`;
+  }
+  if (!mine.pts) return 'Log a workout to get on the board.';
+  const tied = others.filter((x) => x.pts === mine.pts);
+  if (tied.length) return `You're tied for 1st with ${andList(tied.map((x) => nameOf(x.member)))}.`;
+  return `You're in the lead by ${ptsTxt(mine.pts - Math.max(0, ...others.map((x) => x.pts)))}.`;
+}
+
+// Cheers on my workouts that I haven't seen yet. The first time, everything already there counts as seen.
+const cheerKey = (c) => (c.id ? 'v|' + c.id : `${c.workout_member}|${c.workout}|${c.member}`);
+const onMine = (feed, m) => [...feed.cheers, ...(feed.voices || [])].filter((c) => c.workout_member === m.id);
+function newCheers() {
+  const feed = store.crewFeed, m = store.crewMember;
+  if (!feed || !m) return [];
+  const mine = onMine(feed, m);
+  const seen = store.crewCheersSeen;
+  if (!seen) { store.crewCheersSeen = mine.map(cheerKey); return []; }
+  return mine.filter((c) => !seen.includes(cheerKey(c)));
+}
+function markCheersSeen() {
+  const feed = store.crewFeed, m = store.crewMember;
+  if (feed && m) store.crewCheersSeen = onMine(feed, m).map(cheerKey);
+}
+const recapDue = () => { const p = crewPoints(); return !!(store.crewMember && p && store.crewRecapSeen !== p.week && p.prev.some((r) => r.pts > 0)); };
+
+// Cards on the Today screen: new cheers, and the Monday recap of last week's board.
+function crewCards() {
+  if (!store.crewMember || !store.crewFeed) { const rest = restReminder(); return rest ? [rest] : []; }
+  const feed = store.crewFeed, me = store.crewMember.id, out = [];
+  const names = Object.fromEntries(feed.members.map((m) => [m.id, m.name]));
+  const fresh = newCheers();
+  if (fresh.length) {
+    const byWorkout = {};
+    fresh.forEach((c) => { const b = byWorkout[c.workout] || (byWorkout[c.workout] = { respect: [], voice: [] }); b[c.id ? 'voice' : 'respect'].push(names[c.member] || 'Someone'); });
+    const lines = Object.entries(byWorkout).slice(0, 3).flatMap(([wid, b]) => {
+      const w = feed.workouts.find((x) => x.member === me && x.id === wid);
+      const title = w ? w.title : 'workout';
+      return [
+        b.respect.length ? h('p', { class: 'small', style: 'margin-top:6px' }, `💪 ${andList(b.respect)} showed respect for your ${title}.`) : null,
+        b.voice.length ? h('p', { class: 'small', style: 'margin-top:6px' }, `🎤 ${andList(b.voice)} left you a voice note on ${title}.`) : null,
+      ];
+    });
+    const seen = () => { markCheersSeen(); render(); };
+    out.push(h('div', { class: 'card crew-note' },
+      h('div', { class: 'row between' }, h('h3', {}, fresh.every((c) => c.id) ? '🎤 New voice notes' : '💪 New respect'), h('button', { class: 'linkbtn', onclick: seen, 'aria-label': 'Dismiss' }, '✕')),
+      lines, h('button', { class: 'btn small', style: 'margin-top:10px', onclick: () => { markCheersSeen(); go('#/crew'); } }, fresh.some((c) => c.id) ? 'Listen' : 'See the crew')));
+  }
+  const rest = restReminder();
+  if (rest) out.push(rest);
+  if (recapDue()) {
+    const p = crewPoints();
+    const prev = ranked(p.prev), champs = champsOf(p), mine = prev.find((r) => r.member === me);
+    const seen = (to) => { store.crewRecapSeen = p.week; to ? go(to) : render(); };
+    const nm = (id) => (id === me ? 'You' : names[id] || 'Someone');
+    out.push(h('div', { class: 'card crew-note' },
+      h('div', { class: 'row between' }, h('h3', {}, "🏁 Last week's results"), h('button', { class: 'linkbtn', onclick: () => seen(), 'aria-label': 'Dismiss' }, '✕')),
+      h('p', { class: 'small', style: 'margin-top:6px' }, mine && mine.pts > 0
+        ? `Last week you got ${ptsTxt(mine.pts)}: ${mine.rank <= 3 ? MEDALS[mine.rank - 1] + ' ' : ''}${ordinal(mine.rank)} place.`
+        : "You didn't score last week. Fresh start!"),
+      h('p', { class: 'small', style: 'margin-top:6px' }, champs.some((c) => c.member === me)
+        ? `👑 ${champs.length > 1 ? 'You tied for champ' : 'You were the champ'}! +10 lifetime points.`
+        : `👑 ${andList(champs.map((c) => nm(c.member)))} won with ${ptsTxt(champs[0].pts)}.`),
+      h('p', { class: 'tiny muted', style: 'margin-top:6px' }, "The board resets every Monday. Last week's top 3 stays on the Cloud Crew tab all week."),
+      h('button', { class: 'btn small', style: 'margin-top:10px', onclick: () => seen('#/crew') }, 'See the board')));
+  }
+  return out;
+}
+
+// ---------- rest pass ----------
+// Once every 6 weeks you can choose a week off without losing your streak (js/engine/points.js).
+function passLabel(pass, long = false) {
+  if (pass.usingNow) return long ? 'Rest pass in use this week' : 'in use';
+  if (pass.ready) return long ? 'Rest pass ready' : 'ready';
+  return long ? `Rest pass back in ${pass.back} week${pass.back === 1 ? '' : 's'}` : `${pass.back} wk${pass.back === 1 ? '' : 's'}`;
+}
+
+function setRestPass(on) {
+  const now = weekKey(new Date());
+  const passes = store.restPasses.filter((k) => k !== now);
+  store.restPasses = on ? [...passes, now] : passes;
+  store.restReminderSeen = now;
+  toast(on ? '🛡️ Rest week on. Your streak is safe.' : "🛡️ Rest pass saved for later.");
+  render();
+  syncCrew().catch(() => {});
+}
+
+function shieldButton() {
+  const pass = myPoints().pass;
+  return h('button', { class: 'shield' + (pass.usingNow ? ' using' : pass.ready ? ' ready' : ''), onclick: restPassSheet, 'aria-label': 'Rest pass: ' + passLabel(pass, true) },
+    h('div', { class: 'ico' }, '🛡️'), h('div', { class: 'tiny muted' }, passLabel(pass)));
+}
+
+function restPassSheet() {
+  const pts = myPoints(), pass = pts.pass, thisWeek = pts.weeks[pts.weeks.length - 1];
+  let msg, btn = null;
+  if (pass.usingNow) {
+    msg = `You're using it this week. Your 🔥 ${pts.streak}-week streak is safe even if you don't hit your plan. If you hit your plan anyway, you get the pass back.`;
+    btn = h('button', { class: 'btn block', onclick: () => setRestPass(false) }, "Undo, I'll train this week");
+  } else if (thisWeek.hit) {
+    msg = "You already hit your plan this week, so you don't need it. It stays saved for later.";
+  } else if (!pass.ready) {
+    msg = `It's recharging. It's back in ${pass.back} week${pass.back === 1 ? '' : 's'}.`;
+  } else if (!pts.streak) {
+    msg = "It's ready, but you don't have a streak to protect yet. Hit your plan this week to start one.";
+  } else {
+    msg = `It's ready. Take this week off and your 🔥 ${pts.streak}-week streak stays alive. You won't get plan points this week.`;
+    btn = h('button', { class: 'btn primary block', onclick: () => setRestPass(true) }, 'Use my rest pass this week');
+  }
+  openSheet({ closeLabel: btn ? 'Not now' : 'Got it' }, h('h2', {}, '🛡️ Rest pass'),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, 'One rest week every 6 weeks, for when you are sick, traveling or just slammed. Use it any time before the week ends Sunday night, and undo it until then.'),
+    h('p', { style: 'margin-top:12px' }, msg),
+    btn ? h('div', { style: 'margin-top:14px' }, btn) : null);
+}
+
+// Sunday: if the plan isn't done and the pass could save the streak, ask once.
+function restReminder() {
+  if (new Date().getDay() !== 0) return null;
+  const pts = myPoints(), pass = pts.pass, thisWeek = pts.weeks[pts.weeks.length - 1];
+  if (thisWeek.hit || !pts.streak || !pass.ready || pass.usingNow || store.restReminderSeen === pts.now) return null;
+  const need = Math.max(store.program?.daysPerWeek || 3, 2);
+  return h('div', { class: 'card crew-note' },
+    h('div', { class: 'row between' }, h('h3', {}, `🛡️ Your 🔥 ${pts.streak}-week streak ends tonight`),
+      h('button', { class: 'linkbtn', onclick: () => { store.restReminderSeen = pts.now; render(); }, 'aria-label': 'Dismiss' }, '✕')),
+    h('p', { class: 'small', style: 'margin-top:6px' }, `You've done ${thisWeek.real} of ${need} workouts this week. Squeeze one in, or use your rest pass to keep the streak.`),
+    h('button', { class: 'btn small primary', style: 'margin-top:10px', onclick: () => setRestPass(true) }, 'Use my rest pass'));
+}
+
+// ---------- voice notes ----------
+let playing = null;
+function voiceChip(v, who, mine) {
+  const secs = `0:${String(v.seconds).padStart(2, '0')}`;
+  const btn = h('button', { class: 'voice-chip' }, `▶ 🎤 ${who} · ${secs}`);
+  btn.onclick = async () => {
+    if (playing && playing.btn === btn) { playing.audio.pause(); return; }
+    if (playing) playing.audio.pause();
+    btn.textContent = `… 🎤 ${who}`;
+    try {
+      const audio = new Audio(await voiceUrl(v.id));
+      playing = { btn, audio };
+      const reset = () => { btn.textContent = `▶ 🎤 ${who} · ${secs}`; if (playing && playing.btn === btn) playing = null; };
+      audio.onended = reset; audio.onpause = reset;
+      btn.textContent = `⏸ 🎤 ${who} · ${secs}`;
+      await audio.play();
+    } catch (e) {
+      btn.textContent = `▶ 🎤 ${who} · ${secs}`;
+      toast(e && e.status === 404 ? 'That voice note is gone.' : "Couldn't play it. Check your signal and try again.");
+    }
+  };
+  return h('span', { class: 'voice-wrap' }, btn, mine ? h('button', { class: 'linkbtn tiny', 'aria-label': 'Delete my voice note', onclick: () => {
+    if (!confirm('Delete your voice note?')) return;
+    deleteVoice(v.id).then(() => { toast('Voice note deleted'); renderCrew(); }, () => toast("Couldn't reach the crew. Try again in a bit."));
+  } }, '✕') : null);
+}
+
+function recordVoice(w, who) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { toast("This browser can't record voice notes."); return; }
+  const MAX = 10;
+  let stream = null, rec = null, chunks = [], started = 0, timer = null, blob = null, secs = 0, url = null;
+  const audio = new Audio();
+  const clock = h('div', { class: 'voice-clock' }, '0:00');
+  const hint = h('p', { class: 'center small muted' }, `Up to ${MAX} seconds.`);
+  const recBtn = h('button', { class: 'btn primary block' }, '🎤 Start recording');
+  const playBtn = h('button', { class: 'btn block', hidden: true }, '▶ Play it back');
+  const sendBtn = h('button', { class: 'btn primary block', hidden: true }, 'Send');
+  const redoBtn = h('button', { class: 'linkbtn', hidden: true }, 'Record again');
+  const micOff = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; };
+  const stop = () => { clearInterval(timer); if (rec && rec.state === 'recording') rec.stop(); };
+  const cleanup = () => { stop(); micOff(); audio.pause(); if (url) URL.revokeObjectURL(url); };
+  const show = (recording, done) => {
+    recBtn.hidden = done; playBtn.hidden = !done; sendBtn.hidden = !done; redoBtn.hidden = !done;
+    recBtn.textContent = recording ? '⏹ Stop' : '🎤 Start recording';
+    recBtn.classList.toggle('recording', recording);
+  };
+  recBtn.onclick = async () => {
+    if (rec && rec.state === 'recording') { stop(); return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { hint.textContent = 'Cloud City needs your microphone for this. Allow it in your browser settings, then try again.'; return; }
+    const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported?.(t));
+    rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48000 });
+    chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      micOff();
+      blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
+      secs = Math.max(1, Math.min(MAX, Math.round((Date.now() - started) / 1000)));
+      clock.textContent = `0:${String(secs).padStart(2, '0')}`;
+      hint.textContent = 'Sounds good? Send it.';
+      show(false, true);
+    };
+    rec.start();
+    started = Date.now();
+    hint.textContent = 'Recording… tap Stop when you are done.';
+    show(true, false);
+    timer = setInterval(() => {
+      const t = (Date.now() - started) / 1000;
+      clock.textContent = `0:${String(Math.min(MAX, Math.floor(t))).padStart(2, '0')}`;
+      if (t >= MAX) stop();
+    }, 200);
+  };
+  playBtn.onclick = () => { if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob); audio.src = url; audio.play().catch(() => {}); };
+  redoBtn.onclick = () => { audio.pause(); blob = null; clock.textContent = '0:00'; hint.textContent = `Up to ${MAX} seconds.`; show(false, false); };
+  let close = null;
+  sendBtn.onclick = async () => {
+    sendBtn.disabled = true; sendBtn.textContent = 'Sending…';
+    try {
+      await sendVoice(w, blob, secs);
+      cleanup(); close();
+      toast('🎤 Voice note sent');
+      renderCrew();
+    } catch (e) {
+      sendBtn.disabled = false; sendBtn.textContent = 'Send';
+      hint.textContent = e && e.status === 404 ? 'That workout is gone from the crew.' : "Couldn't send it. Check your signal and try again.";
+    }
+  };
+  close = openSheet({ closeLabel: 'Cancel' },
+    h('h2', {}, `🎤 Voice note for ${who}`),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, `Fire them up. It shows on ${who === 'You' ? 'your' : who + "'s"} ${w.title}, and the whole crew can play it.`),
+    clock, hint, h('div', { class: 'stack', style: 'margin-top:12px' }, recBtn, playBtn, sendBtn, h('div', { class: 'center' }, redoBtn)));
+  // Turn the microphone off however the sheet closes (Cancel, tapping outside, leaving the screen).
+  const bg = [...document.querySelectorAll('.sheet-bg')].pop();
+  const watch = setInterval(() => { if (!bg.isConnected) { clearInterval(watch); cleanup(); } }, 400);
 }
 
 function renderCrew() {
@@ -1169,12 +1451,11 @@ function renderCrew() {
   const me = store.crewMember.id;
   const names = Object.fromEntries((feed?.members || []).map((m) => [m.id, m.name]));
   const nameOf = (id) => (id === me ? 'You' : names[id] || 'Someone');
-  const board = feed && feed.week === weekKey(new Date()) ? feed.board : [];
-  const medals = ['🥇', '🥈', '🥉'];
-
-  const byDone = [...board].sort((a, b) => b.done / b.planned - a.done / a.planned || b.done - a.done);
-  const byImp = board.filter((r) => r.improved != null).sort((a, b) => b.improved - a.improved);
-  const row = (label, value) => h('li', {}, h('span', {}, label), h('b', {}, value));
+  const p = crewPoints();
+  const champs = p ? champsOf(p) : [];
+  const crowned = new Set(champs.map((c) => c.member));
+  if (feed) markCheersSeen();
+  if (p) store.crewRecapSeen = p.week;
 
   const status = crewStatus === 'offline' ? h('p', { class: 'small cx-status gold' }, "Couldn't reach the crew. Showing what we had.")
     : crewStatus === 'loading' && !feed ? h('p', { class: 'small muted' }, 'Loading your crew…')
@@ -1195,30 +1476,62 @@ function renderCrew() {
     const bits = [`${w.exercises} exercise${w.exercises === 1 ? '' : 's'}`, `${w.sets} set${w.sets === 1 ? '' : 's'}`];
     if (w.bests) bits.push(`⭐ ${w.bests} new best${w.bests === 1 ? '' : 's'}`);
     const who = cs.map((c) => nameOf(c.member)).join(', ');
+    const vs = (feed.voices || []).filter((v) => v.workout_member === w.member && v.workout === w.id);
     return h('div', { class: 'card crew-post' },
-      h('div', { class: 'row between' }, h('b', {}, nameOf(w.member)), h('span', { class: 'small muted' }, relDay(w.date))),
+      h('div', { class: 'row between' }, h('b', {}, nameOf(w.member) + (crowned.has(w.member) ? ' 👑' : '')), h('span', { class: 'small muted' }, relDay(w.date))),
       h('div', { class: 'crew-title' }, w.title),
       h('div', { class: 'small muted' }, bits.join(' · ')),
       h('div', { class: 'crew-cheers' },
-        own ? null : h('button', { class: 'btn small cheer' + (mine ? ' on' : ''), 'aria-pressed': String(mine), onclick: (ev) => doCheer(w, !mine, ev) }, mine ? '💪 Cheered' : '💪 Cheer'),
-        cs.length ? h('span', { class: 'small muted' }, own ? `💪 ${who}` : who) : null));
+        own ? null : h('button', { class: 'btn small cheer' + (mine ? ' on' : ''), 'aria-pressed': String(mine), onclick: (ev) => doCheer(w, !mine, ev) }, mine ? '💪 Respected' : '💪 Respect'),
+        own ? null : h('button', { class: 'btn small', onclick: () => recordVoice(w, nameOf(w.member)) }, vs.some((v) => v.member === me) ? '🎤 New note' : '🎤 Voice note'),
+        cs.length ? h('span', { class: 'small muted' }, `💪 ${who}`) : null),
+      vs.length ? h('div', { class: 'voice-row' }, vs.map((v) => voiceChip(v, nameOf(v.member), v.member === me))) : null);
   };
+
+  let boards;
+  if (p) {
+    const myRow = p.now.find((r) => r.member === me);
+    const local = myPoints();
+    const life = Object.fromEntries(p.members.map((m) => [m.id, m]));
+    const crew = [...p.members].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : (names[a.id] || '').localeCompare(names[b.id] || '')));
+    boards = [
+      h('div', { class: 'section-title' }, 'This week'),
+      h('div', { class: 'card' },
+        boardList(p.now, me, nameOf),
+        h('p', { class: 'small', style: 'margin-top:10px' }, catchLine(p.now, me, nameOf)),
+        myRow ? h('p', { class: 'tiny muted', style: 'margin-top:6px' }, `Your week: 🏋️ ${myRow.work} + ✅ ${myRow.plan} + ⭐ ${myRow.bests} + 🔥 ${myRow.streak} + 💪 ${myRow.social}`) : null,
+        h('p', { class: 'tiny muted', style: 'margin-top:4px' }, `🔥 ${local.streak}-week streak · `,
+          h('button', { class: 'linkbtn tiny', style: 'padding:0', onclick: restPassSheet }, `🛡️ ${passLabel(local.pass, true)}`)),
+        h('p', { class: 'tiny muted', style: 'margin-top:4px' }, 'Resets every Monday.'),
+        drop('key', 'How points work',
+          h('ul', { class: 'exlist' }, POINT_KEY.map(([what, pts]) => h('li', {}, h('span', {}, what), h('b', {}, pts)))),
+          h('p', { class: 'tiny muted', style: 'margin-top:8px' }, 'A workout counts when it has at least 2 exercises and 6 sets. The plan bonus needs at least 2 workouts. Your streak pays out in weeks you hit your plan. Respect and voice notes count up to 10 points a week.'),
+          h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '🛡️ Rest pass: once every 6 weeks, tap the shield on the Today screen to take a week off without losing your streak.'),
+          h('p', { class: 'tiny muted', style: 'margin-top:6px' }, 'The board resets every Monday. Lifetime points never reset.'))),
+      h('div', { class: 'section-title' }, 'Last week'),
+      h('div', { class: 'card' },
+        champs.length ? h('div', { class: 'champ' }, `👑 ${andList(champs.map((c) => nameOf(c.member)))}`, h('span', { class: 'small muted' }, ` · ${ptsTxt(champs[0].pts)}`))
+          : h('p', { class: 'small muted' }, 'No one scored last week.'),
+        champs.length ? h('p', { class: 'tiny muted', style: 'margin-top:2px' }, champs.length > 1 ? "Last week's champs" : "Last week's champ") : null,
+        boardList(p.prev, me, nameOf)),
+      h('div', { class: 'card' },
+        drop('crew', `👥 Who's in the crew (${crew.length})`,
+          h('ul', { class: 'exlist' }, crew.map((m) => h('li', {},
+            h('span', {}, nameOf(m.id), m.won ? h('span', { class: 'muted' }, ` 👑 ${m.won}`) : null),
+            h('span', { class: 'sets' }, `${ptsTxt(m.lifetime)} lifetime`)))),
+          h('p', { class: 'tiny muted', style: 'margin-top:8px' }, '👑 = weeks won. Lifetime points never reset.'))),
+    ];
+  } else {
+    boards = [h('div', { class: 'section-title' }, 'This week'),
+      h('div', { class: 'card' }, h('p', { class: 'small muted' }, feed && feed.points === null ? 'The points board is on its way.' : 'The board shows up once your crew loads.'))];
+  }
 
   const head = topbar('Cloud Crew');
   head.append(h('img', { class: 'crew-top', src: 'img/crew-handshake.png', alt: '' }));
   mount([
     head,
     status, codeCard,
-    h('div', { class: 'section-title' }, "This week's board"),
-    h('div', { class: 'card' },
-      board.length ? [
-        h('b', {}, 'Workouts done'),
-        h('ul', { class: 'exlist' }, byDone.map((r, i) => row(`${r.done > 0 && i < 3 ? medals[i] + ' ' : ''}${nameOf(r.member)}`, `${r.done} of ${r.planned}${r.streak ? ` · 🔥${r.streak}` : ''}`))),
-        h('b', { style: 'display:block;margin-top:16px' }, 'Most improved'),
-        byImp.length ? h('ul', { class: 'exlist' }, byImp.map((r, i) => row(`${r.improved > 0 && i < 3 ? medals[i] + ' ' : ''}${nameOf(r.member)}`, `${r.improved >= 0 ? '+' : ''}${r.improved.toFixed(1)}%`)))
-          : h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Beat a past best this week to get on this board.'),
-      ] : h('p', { class: 'small muted' }, feed ? 'No one has logged a workout this week yet. Go set the pace.' : 'The board shows up once your crew loads.'),
-      h('p', { class: 'tiny muted', style: 'margin-top:12px' }, 'Resets every Monday.')),
+    boards,
     h('div', { class: 'section-title' }, 'Last 2 weeks'),
     feed && feed.workouts.length ? feed.workouts.map(post)
       : h('div', { class: 'card center stack' }, crewArt(), h('p', { class: 'small muted' }, feed ? 'No workouts in the last 2 weeks yet. Be the first.' : 'Your crew shows up here.')),
@@ -1301,6 +1614,9 @@ function renderMe() {
 // ---------- boot ----------
 window.addEventListener('hashchange', render);
 render();
+// Check the crew when the app opens or comes back to the front (new cheers, the Monday recap).
+crewRefresh(true);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') crewRefresh(); });
 // Opening animation. It waits until its pictures are loaded and decoded, then starts on a fresh frame (.go), so a phone
 // that is still busy starting the app doesn't skip the first part. Removed when it finishes, or right away on a tap.
 const intro = document.getElementById('intro');

@@ -3,8 +3,12 @@
 // the crew only ever gets short summaries (day, exercises, sets, new bests), never weights.
 import { store } from './store.js';
 import { newBests, weekly, weekKey, improvementThisWeek } from './engine/progress.js';
+import { weekPoints } from './engine/points.js';
 
 export const HELPER_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
+// Testing on this PC only: a stand-in helper can be named in localStorage 'cc:dev:helper'. Ignored on the live site.
+const DEV = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && localStorage.getItem('cc:dev:helper');
+const helperUrl = () => DEV || HELPER_URL;
 
 const DAY_MS = 86400000;
 const CREW_DAYS = 14;
@@ -12,7 +16,7 @@ const CREW_DAYS = 14;
 // Plain text with no custom headers: Apps Script can't answer a CORS preflight.
 // It always answers 200; the real status is in the body.
 export async function callHelper(payload) {
-  const res = await fetch(HELPER_URL, {
+  const res = await fetch(helperUrl(), {
     method: 'POST',
     headers: { 'content-type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ code: store.crewCode, ...payload }),
@@ -37,9 +41,14 @@ export function summaries(workouts, now = new Date()) {
   }));
 }
 
-export function weekStats(now = new Date()) {
+export const plannedDays = () => Math.min(7, Math.max(1, store.program?.daysPerWeek || 3));
+
+// This phone's points for every week of its history (see js/engine/points.js).
+export const myPoints = (now = new Date()) => weekPoints(store.workouts, plannedDays(), now, store.restPasses);
+
+export function weekStats(now = new Date(), pts = myPoints(now)) {
   const workouts = store.workouts.filter((w) => w && w.date && Array.isArray(w.entries));
-  const planned = Math.min(7, Math.max(1, store.program?.daysPerWeek || 3));
+  const planned = plannedDays();
   const wk = weekly(workouts, planned, now);
   const imp = improvementThisWeek(workouts, now);
   return {
@@ -47,7 +56,7 @@ export function weekStats(now = new Date()) {
     done: Math.min(21, wk.thisWeek),
     planned,
     improved: imp == null ? null : Math.max(-100, Math.min(1000, Math.round(imp * 10) / 10)),
-    streak: Math.min(1000, wk.streak),
+    streak: Math.min(1000, pts.streak),
   };
 }
 
@@ -70,9 +79,12 @@ export function syncCrew() {
   if (!store.crewMember) return Promise.resolve(null);
   if (syncing) return syncing;
   const now = new Date();
-  syncing = callHelper({ action: 'sync', ...auth(), name: store.crewMember.name, workouts: summaries(store.workouts, now), week: weekStats(now) })
+  const pts = myPoints(now);
+  const points = pts.weeks.filter((w) => w.real || w.week === pts.now).slice(-300)
+    .map((w) => ({ week: w.week, real: w.real, work: w.work, plan: w.plan, bests: w.bests, streak: w.streak }));
+  syncing = callHelper({ action: 'sync', ...auth(), name: store.crewMember.name, workouts: summaries(store.workouts, now), week: weekStats(now, pts), points })
     .then((r) => {
-      const feed = { me: r.me, members: r.members, workouts: r.workouts, cheers: r.cheers, board: r.board, week: weekKey(now), at: now.toISOString() };
+      const feed = { me: r.me, members: r.members, workouts: r.workouts, cheers: r.cheers, board: r.board, voices: r.voices || [], points: r.points || null, week: weekKey(now), at: now.toISOString() };
       store.crewFeed = feed;
       return feed;
     }, forget)
@@ -88,6 +100,41 @@ export async function cheer(workout, on) {
     store.crewFeed = feed;
   }
   return r.cheers;
+}
+
+// Voice notes: up to 10 seconds of encouragement on someone's workout. The file lives in the helper's Drive folder.
+const toBase64 = (blob) => new Promise((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] || '');
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(blob);
+});
+
+export async function sendVoice(workout, blob, seconds) {
+  const audio = await toBase64(blob);
+  const r = await callHelper({ action: 'voice', ...auth(), workout_member: workout.member, workout: workout.id, audio, mime: blob.type || 'audio/webm', seconds }).catch(forget);
+  const feed = store.crewFeed;
+  if (feed) {
+    feed.voices = (feed.voices || []).filter((v) => !(v.workout_member === workout.member && v.workout === workout.id)).concat(r.voices);
+    store.crewFeed = feed;
+  }
+  return r.voices;
+}
+
+const voiceUrls = new Map();
+export async function voiceUrl(id) {
+  if (voiceUrls.has(id)) return voiceUrls.get(id);
+  const r = await callHelper({ action: 'voicePlay', ...auth(), id }).catch(forget);
+  const bytes = Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+  voiceUrls.set(id, url);
+  return url;
+}
+
+export async function deleteVoice(id) {
+  await callHelper({ action: 'voiceDelete', ...auth(), id }).catch(forget);
+  const feed = store.crewFeed;
+  if (feed) { feed.voices = (feed.voices || []).filter((v) => v.id !== id); store.crewFeed = feed; }
 }
 
 export async function leaveCrew() {

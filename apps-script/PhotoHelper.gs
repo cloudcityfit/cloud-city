@@ -8,6 +8,7 @@
 //   ANTHROPIC_API_KEY  the key from the Anthropic Console
 //   CREW_CODE          the code friends type into the app once (it is also the crew invite)
 //   CREW_SHEET_ID      filled in by setupCrew()
+//   VOICE_FOLDER_ID    filled in the first time someone sends a voice note (a Drive folder "Cloud City Crew voice notes")
 //
 // Deploy > New deployment > Web app: Execute as Me, Who has access: Anyone.
 //
@@ -43,6 +44,9 @@ function doPost(e) {
       if (action === 'sync') return crewSync_(body);
       if (action === 'cheer') return crewCheer_(body);
       if (action === 'leave') return crewLeave_(body);
+      if (action === 'voice') return crewVoice_(body);
+      if (action === 'voicePlay') return crewVoicePlay_(body);
+      if (action === 'voiceDelete') return crewVoiceDelete_(body);
     } catch (err) {
       console.error('Crew ' + action + ' failed: ' + (err && err.stack || err));
       return reply_(500, { error: 'Crew failed' });
@@ -224,7 +228,8 @@ var TABLES = {
   Members: ['id', 'name', 'token_hash', 'joined', 'last_seen'],
   Workouts: ['member', 'id', 'date', 'title', 'exercises', 'sets', 'bests', 'updated'],
   Cheers: ['workout_member', 'workout', 'member', 'at'],
-  Weeks: ['member', 'week', 'done', 'planned', 'improved', 'streak', 'updated'],
+  Voices: ['id', 'workout_member', 'workout', 'member', 'seconds', 'mime', 'file', 'at'],
+  Weeks: ['member', 'week', 'done', 'planned', 'improved', 'streak', 'updated', 'real', 'pts_work', 'pts_plan', 'pts_best', 'pts_streak'],
 };
 
 // Run once from the editor: makes the "Cloud City Crew" Sheet in Rico's Drive.
@@ -259,6 +264,8 @@ function table_(name) {
     sh.getRange(1, 1, sh.getMaxRows(), cols.length).setNumberFormat('@'); // keep dates and ids as plain text
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  } else if (sh.getRange(1, cols.length).getValue() !== cols[cols.length - 1]) {
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold'); // columns added in a later version
   }
   var last = sh.getLastRow();
   var values = last > 1 ? sh.getRange(2, 1, last - 1, cols.length).getValues() : [];
@@ -352,10 +359,103 @@ function cleanWeek_(w) {
   return { week: w.week, done: w.done, planned: w.planned, improved: imp === null ? '' : Math.round(imp * 10) / 10, streak: w.streak };
 }
 
+// Each phone works out its own points for every week of its history (js/engine/points.js);
+// the helper adds cheer points, ranks each week and keeps lifetime totals.
+var PTS = { workout: 10, counted: 3, plan: 15, planMin: 2, streakStep: 5, streakMax: 20, cheer: 1, voice: 2, socialMax: 10, champ: 10 };
+
+function cleanPoints_(list) {
+  if (list == null) return [];
+  if (!Array.isArray(list) || list.length > 600) return null;
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i];
+    if (!p || typeof p.week !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(p.week) || !int_(p.real, 0, 21) ||
+        !int_(p.work, 0, 30) || !int_(p.plan, 0, 15) || !int_(p.bests, 0, 15) || !int_(p.streak, 0, 20)) return null;
+    out.push({ week: p.week, real: p.real, work: p.work, plan: p.plan, bests: p.bests, streak: p.streak });
+  }
+  return out;
+}
+
+// A phone that hasn't updated yet sends only this week's numbers; score those as best we can.
+function oldPoints_(r) {
+  var done = Number(r.done) || 0, planned = Number(r.planned) || 3, hit = done >= Math.max(planned, PTS.planMin);
+  return { work: PTS.workout * Math.min(done, PTS.counted), plan: hit ? PTS.plan : 0, bests: 0,
+    streak: hit ? Math.min(PTS.streakMax, PTS.streakStep * (Number(r.streak) || 0)) : 0 };
+}
+
+// Monday (yyyy-MM-dd) of the week a moment falls in, in the script's time zone.
+function weekOf_(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  var tz = Session.getScriptTimeZone();
+  return shiftDay_(Utilities.formatDate(d, tz, 'yyyy-MM-dd'), 1 - Number(Utilities.formatDate(d, tz, 'u')));
+}
+function shiftDay_(key, days) {
+  var p = key.split('-');
+  return new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + days)).toISOString().slice(0, 10);
+}
+
+// This week's and last week's points for everyone, plus weeks won and lifetime points.
+function scores_(members, weeks, cheers, voices, cur) {
+  var ids = {}, joinWeek = {};
+  members.rows.forEach(function (m) { ids[m.id] = true; joinWeek[m.id] = weekOf_(m.joined) || cur; });
+  var cells = {}; // week -> member -> points
+  var cell = function (k, id) {
+    var w = cells[k] || (cells[k] = {});
+    return w[id] || (w[id] = { work: 0, plan: 0, bests: 0, streak: 0, social: 0, real: 0 });
+  };
+  weeks.rows.forEach(function (r) {
+    if (!ids[r.member] || !r.week || r.week > cur) return;
+    var c = cell(r.week, r.member);
+    var p = r.pts_work === '' ? oldPoints_(r) : { work: Number(r.pts_work), plan: Number(r.pts_plan), bests: Number(r.pts_best), streak: Number(r.pts_streak) };
+    c.work = p.work || 0; c.plan = p.plan || 0; c.bests = p.bests || 0; c.streak = p.streak || 0;
+    c.real = r.real === '' ? Number(r.done) || 0 : Number(r.real) || 0;
+  });
+  var social = function (row, pts) {
+    if (!ids[row.member]) return;
+    var k = weekOf_(row.at);
+    if (!k || k > cur) return;
+    var c = cell(k, row.member);
+    c.social = Math.min(PTS.socialMax, c.social + pts);
+  };
+  cheers.rows.forEach(function (ch) { social(ch, PTS.cheer); });
+  voices.rows.forEach(function (v) { social(v, PTS.voice); });
+  var total = function (c) { return c.work + c.plan + c.bests + c.streak + c.social; };
+
+  var won = {}, life = {}, champs = {};
+  Object.keys(ids).forEach(function (id) { won[id] = 0; life[id] = 0; });
+  Object.keys(cells).forEach(function (k) {
+    var w = cells[k];
+    Object.keys(w).forEach(function (id) { life[id] += total(w[id]); });
+    if (k >= cur) return; // this week isn't over
+    var eligible = Object.keys(ids).filter(function (id) { return joinWeek[id] <= k; });
+    if (eligible.length < 2) return;
+    var best = 0;
+    eligible.forEach(function (id) { if (w[id]) best = Math.max(best, total(w[id])); });
+    if (best <= 0) return;
+    champs[k] = [];
+    eligible.forEach(function (id) { if (w[id] && total(w[id]) === best) { won[id]++; life[id] += PTS.champ; champs[k].push(id); } });
+  });
+
+  var board = function (k) {
+    // Only people who were in the crew that week are on its board (history from before joining still counts toward lifetime).
+    return Object.keys(ids).filter(function (id) { return joinWeek[id] <= k; }).map(function (id) {
+      var c = (cells[k] && cells[k][id]) || { work: 0, plan: 0, bests: 0, streak: 0, social: 0, real: 0 };
+      return { member: id, pts: total(c), work: c.work, plan: c.plan, bests: c.bests, streak: c.streak, social: c.social, real: c.real };
+    });
+  };
+  var last = shiftDay_(cur, -7);
+  return {
+    week: cur, last: last, now: board(cur), prev: board(last), champs: champs[last] || [],
+    members: Object.keys(ids).map(function (id) { return { id: id, won: won[id], lifetime: life[id] }; }),
+  };
+}
+
 function crewSync_(body) {
   var sent = cleanWorkouts_(body.workouts);
   var week = cleanWeek_(body.week);
-  if (!sent || !week) return reply_(400, { error: 'Bad request' });
+  var pts = cleanPoints_(body.points);
+  if (!sent || !week || !pts) return reply_(400, { error: 'Bad request' });
   return withLock_(function () {
     var members = table_('Members');
     var me = findMember_(members, body);
@@ -377,15 +477,26 @@ function crewSync_(body) {
     save_(workouts);
 
     var weeks = table_('Weeks');
-    weeks.rows = weeks.rows.filter(function (r) { return !(r.member === me.id && r.week === week.week); });
-    weeks.rows.push({ member: me.id, week: week.week, done: week.done, planned: week.planned, improved: week.improved, streak: week.streak, updated: now });
+    if (pts.length) {
+      // Points from a phone that has them replace all of this person's weeks (so deleted workouts carry over).
+      weeks.rows = weeks.rows.filter(function (r) { return r.member !== me.id; });
+      if (!pts.some(function (p) { return p.week === week.week; })) pts.push({ week: week.week, real: week.done, work: 0, plan: 0, bests: 0, streak: 0 });
+      pts.forEach(function (p) {
+        var cur = p.week === week.week;
+        weeks.rows.push({ member: me.id, week: p.week, done: cur ? week.done : '', planned: cur ? week.planned : '', improved: cur ? week.improved : '',
+          streak: cur ? week.streak : '', updated: now, real: p.real, pts_work: p.work, pts_plan: p.plan, pts_best: p.bests, pts_streak: p.streak });
+      });
+    } else {
+      weeks.rows = weeks.rows.filter(function (r) { return !(r.member === me.id && r.week === week.week); });
+      weeks.rows.push({ member: me.id, week: week.week, done: week.done, planned: week.planned, improved: week.improved, streak: week.streak, updated: now });
+    }
     save_(weeks);
 
-    return reply_(200, feed_(members, workouts, table_('Cheers'), weeks, me, week.week));
+    return reply_(200, feed_(members, workouts, table_('Cheers'), weeks, me, week.week, table_('Voices')));
   });
 }
 
-function feed_(members, workouts, cheers, weeks, me, weekKey) {
+function feed_(members, workouts, cheers, weeks, me, weekKey, voices) {
   var cutoff = cutoff_();
   var recent = workouts.rows.filter(function (r) { return r.date >= cutoff; })
     .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
@@ -399,9 +510,11 @@ function feed_(members, workouts, cheers, weeks, me, weekKey) {
     }),
     cheers: cheers.rows.filter(function (c) { return keys[c.workout_member + '|' + c.workout]; })
       .map(function (c) { return { workout_member: c.workout_member, workout: c.workout, member: c.member }; }),
-    board: weeks.rows.filter(function (r) { return r.week === weekKey; }).map(function (r) {
+    board: weeks.rows.filter(function (r) { return r.week === weekKey && r.done !== ''; }).map(function (r) {
       return { member: r.member, done: Number(r.done), planned: Number(r.planned), improved: r.improved === '' ? null : Number(r.improved), streak: Number(r.streak) };
     }),
+    voices: voices.rows.filter(function (v) { return v.file && keys[v.workout_member + '|' + v.workout]; }).map(voiceOut_),
+    points: scores_(members, weeks, cheers, voices, weekKey),
   };
 }
 
@@ -444,6 +557,104 @@ function crewLeave_(body) {
     var cheers = table_('Cheers');
     cheers.rows = cheers.rows.filter(function (c) { return c.member !== id && c.workout_member !== id; });
     save_(cheers);
+    var voices = table_('Voices');
+    voices.rows = voices.rows.filter(function (v) {
+      if (v.member !== id && v.workout_member !== id) return true;
+      trashFile_(v.file);
+      return false;
+    });
+    save_(voices);
     return reply_(200, { left: true });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Voice notes: a crew member records up to 10 seconds of encouragement on someone's workout.
+// The sound file goes in a Drive folder on this account; the Voices sheet keeps who, where, when.
+// One note per person per workout (a new one replaces it). Files go to the trash after VOICE_KEEP_DAYS;
+// the row stays so the points still count.
+
+var VOICE_MAX_CHARS = 700000;  // base64 of about 500 KB; 10 seconds is usually 40 to 160 KB
+var VOICE_MAX_SECONDS = 12;
+var VOICE_KEEP_DAYS = 30;
+var VOICE_TYPES = { 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3' };
+
+function voiceOut_(v) {
+  return { id: v.id, workout_member: v.workout_member, workout: v.workout, member: v.member, seconds: Number(v.seconds) || 0, at: v.at };
+}
+
+function voiceFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('VOICE_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (err) { /* deleted: make a new one */ } }
+  var folder = DriveApp.createFolder('Cloud City Crew voice notes');
+  props.setProperty('VOICE_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+function trashFile_(id) {
+  if (!id) return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (err) { /* already gone */ }
+}
+
+function crewVoice_(body) {
+  var wm = String(body.workout_member || ''), wid = String(body.workout || '');
+  var mime = String(body.mime || '').split(';')[0];
+  var audio = body.audio;
+  if (!ID_RE.test(wm) || !ID_RE.test(wid) || !VOICE_TYPES[mime] || !int_(body.seconds, 1, VOICE_MAX_SECONDS) ||
+      typeof audio !== 'string' || audio.length < 100 || audio.length > VOICE_MAX_CHARS || !/^[A-Za-z0-9+\/=]+$/.test(audio)) {
+    return reply_(400, { error: 'Bad request' });
+  }
+  return withLock_(function () {
+    var members = table_('Members');
+    var me = findMember_(members, body);
+    if (!me) return reply_(403, { error: 'Not in the crew' });
+    if (wm === me.id) return reply_(400, { error: 'No voice notes to yourself' });
+    var exists = table_('Workouts').rows.some(function (r) { return r.member === wm && r.id === wid; });
+    if (!exists) return reply_(404, { error: 'Workout not found' });
+
+    var now = new Date();
+    var id = 'v' + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+    var blob = Utilities.newBlob(Utilities.base64Decode(audio), mime, id + '.' + VOICE_TYPES[mime]);
+    var file = voiceFolder_().createFile(blob);
+
+    var voices = table_('Voices');
+    var old = now.getTime() - VOICE_KEEP_DAYS * 86400000;
+    voices.rows = voices.rows.filter(function (v) {
+      if (v.workout_member === wm && v.workout === wid && v.member === me.id) { trashFile_(v.file); return false; }
+      return true;
+    });
+    voices.rows.forEach(function (v) { if (v.file && new Date(v.at).getTime() < old) { trashFile_(v.file); v.file = ''; } });
+    voices.rows.push({ id: id, workout_member: wm, workout: wid, member: me.id, seconds: body.seconds, mime: mime, file: file.getId(), at: now.toISOString() });
+    save_(voices);
+    return reply_(200, { voices: voices.rows.filter(function (v) { return v.file && v.workout_member === wm && v.workout === wid; }).map(voiceOut_) });
+  });
+}
+
+function crewVoicePlay_(body) {
+  var id = String(body.id || '');
+  if (!ID_RE.test(id)) return reply_(400, { error: 'Bad request' });
+  var me = findMember_(table_('Members'), body);
+  if (!me) return reply_(403, { error: 'Not in the crew' });
+  var v = table_('Voices').rows.filter(function (r) { return r.id === id && r.file; })[0];
+  if (!v) return reply_(404, { error: 'That voice note is gone' });
+  var bytes;
+  try { bytes = DriveApp.getFileById(v.file).getBlob().getBytes(); } catch (err) { return reply_(404, { error: 'That voice note is gone' }); }
+  return reply_(200, { id: id, mime: v.mime, audio: Utilities.base64Encode(bytes) });
+}
+
+function crewVoiceDelete_(body) {
+  var id = String(body.id || '');
+  if (!ID_RE.test(id)) return reply_(400, { error: 'Bad request' });
+  return withLock_(function () {
+    var me = findMember_(table_('Members'), body);
+    if (!me) return reply_(403, { error: 'Not in the crew' });
+    var voices = table_('Voices');
+    voices.rows = voices.rows.filter(function (v) {
+      if (v.id === id && v.member === me.id) { trashFile_(v.file); return false; }
+      return true;
+    });
+    save_(voices);
+    return reply_(200, { deleted: id });
   });
 }

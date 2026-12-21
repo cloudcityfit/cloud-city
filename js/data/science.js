@@ -157,6 +157,7 @@ export const CARDS = {
     paras: [
       'Muscles grow while you rest. Daily streaks would push you to skip rest days.',
       'A week counts when you hit the number of workouts you planned. Showing up week after week is what adds up.',
+      'Life happens. Once every 6 weeks you can tap your 🛡️ rest pass to take a week off without losing your streak.',
     ],
     refs: [],
   }),
