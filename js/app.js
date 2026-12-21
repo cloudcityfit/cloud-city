@@ -603,11 +603,7 @@ function renderSetup() {
     const toggle = (id) => { d.equipment = has(id) ? d.equipment.filter((x) => x !== id) : [...d.equipment, id]; renderSetup(); };
     const preset = (ids) => { d.equipment = ids; renderSetup(); };
     body = [...head('What equipment do you have?', 'Tap everything at your gym.'),
-      h('div', { class: 'card row', style: 'margin-top:18px' },
-        h('div', { class: 'grow' }, h('h3', {}, '📷 Scan my gym'), h('p', { class: 'small muted' }, 'Take a few photos (up to 10) and Cloud City fills this in for you.')),
-        h('button', { class: 'btn small', onclick: () => sheet(h('div', { class: 'head' }, h('img', { src: FACE, alt: '' }), h('h2', {}, 'Photo scan is coming')),
-          h('p', {}, "Photo scanning switches on when Cloud City connects to the cloud. For now, tap what you have; it only takes a few seconds.")) }, 'Scan')),
-      h('div', { class: 'row', style: 'margin:16px 0 10px;flex-wrap:wrap;gap:8px' },
+      h('div', { class: 'row', style: 'margin:18px 0 10px;flex-wrap:wrap;gap:8px' },
         h('button', { class: 'btn small', onclick: () => preset(EQUIPMENT.map((e) => e.id)) }, 'Full gym'),
         h('button', { class: 'btn small', onclick: () => preset(['dumbbells', 'bench', 'inclineBench']) }, 'Dumbbells + bench'),
         h('button', { class: 'btn small ghost', onclick: () => preset([]) }, 'Clear')),
