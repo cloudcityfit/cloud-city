@@ -94,6 +94,30 @@ export function history(exId, workouts) {
   return entriesFor(exId, workouts).map((e) => ({ date: e.date, best: bestSet(e) })).filter((h) => h.best);
 }
 
+// Strength over time for one lift: one number per session that counts both weight and reps (estimated one-rep max).
+// Bodyweight and band lifts use reps, unless weight was added in at least 2 sessions; then only those sessions count,
+// so pounds and plain reps never share a line. Returns { unit: 'lb' | 'reps', points: [{ date, y }] }.
+export function strengthLine(exId, workouts) {
+  const h = history(exId, workouts), load = EX[exId]?.load;
+  const heavy = h.filter((x) => x.best.weight > 0);
+  const byReps = (load === 'bw' || load === 'band' || !heavy.length) && heavy.length < 2;
+  if (byReps) return { unit: 'reps', points: h.filter((x) => !x.best.weight || heavy.length === h.length).map((x) => ({ date: x.date, y: x.best.reps })) };
+  return { unit: 'lb', points: heavy.map((x) => ({ date: x.date, y: x.best.score })) };
+}
+
+// Dumbbell weights are typed per hand, so they count twice, except lifts done holding a single dumbbell or kettlebell.
+const ONE_DB = new Set(['gobletSquat', 'kbGobletSquat', 'kbRdl', 'dbHipThrust', 'kbSwing', 'dbPullover', 'cyclistSquat', 'dbLegCurl', 'dbOhExt']);
+// Everything lifted: { lb, reps }. Bodyweight itself isn't counted, only added weight.
+export function totalLifted(workouts) {
+  let lb = 0, reps = 0;
+  for (const w of workouts) for (const e of w.entries || []) {
+    const r = (e.reps || []).reduce((a, b) => a + (b || 0), 0);
+    reps += r;
+    lb += r * (e.weight || 0) * (EX[e.exId]?.load === 'db' && !ONE_DB.has(e.exId) ? 2 : 1);
+  }
+  return { lb: Math.round(lb), reps };
+}
+
 // ▲ ▼ ▬ compared with the session before.
 export function trend(exId, workouts) {
   const h = history(exId, workouts);

@@ -173,13 +173,20 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 .tabbar nav { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); height: var(--tabbar-h); }
 .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted);
   text-decoration: none; font-size: 12px; font-weight: 600; }
-.tabbar a .ico { font-size: 20px; line-height: 1; filter: grayscale(1); opacity: 0.8; }
+/* icons drawn in the style of the spiky lettering (design/make-icons.mjs), colored through a mask */
+.tabbar a .ico { width: 30px; height: 30px; background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
 .tabbar a.on { color: var(--text); }
-.tabbar a.on .ico { filter: none; opacity: 1; }
+.tabbar a.on .ico { background: var(--accent); }
 
 /* Progress */
 .lift { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; }
+button.lift { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; }
 .lift:first-child { border-top: 0; }
+.spark { width: 72px; height: 30px; flex: none; }
+.big-num { font-size: 44px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.big-num .unit { font-size: 20px; letter-spacing: 0; }
+.gold { color: var(--accent); }
+.points-card .exlist { text-align: left; margin-top: 8px; }
 .arrow { font-size: 18px; width: 28px; text-align: center; flex: none; }
 .arrow.up { color: var(--up); }
 .arrow.down { color: var(--down); }

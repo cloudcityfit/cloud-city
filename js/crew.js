@@ -59,6 +59,16 @@ export const plannedDays = (now = new Date()) => planIn(planLog())(weekKey(now))
 // This phone's points for every week of its history (see js/engine/points.js).
 export const myPoints = (now = new Date()) => weekPoints(store.workouts, planIn(planLog()), now, store.restPasses);
 
+// What one workout added to its week: { total, work, plan, bests, streak }.
+export function pointsFrom(id, now = new Date()) {
+  const all = store.workouts, w = all.find((x) => x.id === id);
+  const keys = ['work', 'plan', 'bests', 'streak'];
+  const week = (list) => weekPoints(list, planIn(planLog()), now, store.restPasses).weeks.find((x) => x.week === weekKey(w.date));
+  const a = w && week(all), b = w && week(all.filter((x) => x.id !== id));
+  const out = Object.fromEntries(keys.map((k) => [k, Math.max(0, (a?.[k] || 0) - (b?.[k] || 0))]));
+  return { ...out, total: keys.reduce((n, k) => n + out[k], 0) };
+}
+
 export function weekStats(now = new Date(), pts = myPoints(now)) {
   const workouts = store.workouts.filter((w) => w && w.date && Array.isArray(w.entries));
   const planned = plannedDays(now);

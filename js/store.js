@@ -33,10 +33,11 @@ export const store = {
   set planLog(v) { write('planLog', v); },
 
   get workouts() { return read('workouts', []); },
+  // Adds a workout, or replaces the one with the same id. Kept oldest first, so one added late lands on its own day.
   addWorkout(w) {
-    const all = this.workouts;
+    const all = this.workouts.filter((x) => x.id !== w.id);
     all.push({ ...w, id: w.id || uid(), updatedAt: new Date().toISOString() });
-    write('workouts', all);
+    write('workouts', all.sort((a, b) => a.date.localeCompare(b.date)));
   },
   deleteWorkout(id) { write('workouts', this.workouts.filter((w) => w.id !== id)); },
 
@@ -94,6 +95,12 @@ export const store = {
 
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },
+
+  // When the last backup file was saved, and when a skipped reminder may come back (ISO dates).
+  get lastBackup() { return read('lastBackup', null); },
+  set lastBackup(v) { write('lastBackup', v); },
+  get backupSnoozeUntil() { return read('backupSnoozeUntil', null); },
+  set backupSnoozeUntil(v) { write('backupSnoozeUntil', v); },
 
   exportAll() {
     const out = {};

@@ -4,11 +4,12 @@ import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, vid
 import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
-import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, plannedDays, changePlan, sendVoice, voiceUrl, deleteVoice } from './crew.js';
+import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, pointsFrom, plannedDays, changePlan, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
   suggestion, lastEntry, history, trend, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
-  improvementThisWeek, weekKey,
+  improvementThisWeek, weekKey, strengthLine, totalLifted,
 } from './engine/progress.js';
+import { PTS, countsAsWorkout } from './engine/points.js';
 
 // The photo helper (same Google Apps Script as Cloud Crew) holds the Anthropic key and asks Claude
 // what machine is in a photo. Set to '' to turn photo naming off; people can still type exercises in.
@@ -471,8 +472,8 @@ function topbar(title, back) {
 
 function tabbar(active) {
   const dot = active !== 'crew' && newCheers().length ? 'crew' : '';
-  const tab = (id, ico, label) => h('a', { href: '#/' + id, class: (active === id ? 'on' : '') + (dot === id ? ' dot' : '') }, h('span', { class: 'ico' }, ico), label);
-  return h('div', { class: 'tabbar' }, h('nav', {}, tab('today', '🏋️', 'Today'), tab('progress', '📈', 'Progress'), tab('crew', '☁️', 'Cloud Crew'), tab('me', '🙂', 'Me')));
+  const tab = (id, label) => h('a', { href: '#/' + id, class: (active === id ? 'on' : '') + (dot === id ? ' dot' : '') }, h('span', { class: 'ico', style: `--ico:url(${new URL(`img/icons/${id}.svg`, document.baseURI).href})` }), label);
+  return h('div', { class: 'tabbar' }, h('nav', {}, tab('today', 'Today'), tab('progress', 'Progress'), tab('crew', 'Cloud Crew'), tab('me', 'Me')));
 }
 
 let lastView = '';
@@ -489,6 +490,7 @@ function mount(nodes, { tabs = null, view = location.hash } = {}) {
 
 // ---------- router ----------
 function render() {
+  if (!location.hash.startsWith('#/edit/')) editing = null;
   document.querySelectorAll('.sheet-bg').forEach((s) => s.remove());
   const [, route, param] = (location.hash || '#/today').split('/');
   if (!store.profile || !store.program) {
@@ -505,6 +507,7 @@ function render() {
     case 'done': return renderDone(param);
     case 'progress': return param ? renderLift(param) : renderProgress();
     case 'log': return renderLog(param);
+    case 'edit': return renderEdit(param);
     case 'crew': return renderCrew();
     case 'me': return renderMe();
     default: return renderToday();
@@ -662,6 +665,56 @@ function renderPlan(isNew) {
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
 
+// Saves the whole history as one file. Phones open their share screen (Drive, iCloud, email);
+// computers and older phones download it instead.
+async function saveBackup() {
+  const prev = store.lastBackup;
+  store.lastBackup = new Date().toISOString(); // saved inside the file too, so a restore doesn't nag right away
+  const name = `cloud-city-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const text = JSON.stringify(store.exportAll(), null, 2);
+  const file = new File([text], name, { type: 'application/json' });
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (touch && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Cloud City backup' }); }
+    catch (e) { if (e.name === 'AbortError') { store.lastBackup = prev; return; } throw e; }
+  } else {
+    const a = h('a', { href: URL.createObjectURL(file), download: name });
+    document.body.append(a); a.click(); a.remove();
+  }
+  store.backupSnoozeUntil = null;
+  toast('Backup saved'); render();
+}
+
+// About once a month, when there are workouts the last backup doesn't have.
+function backupCard(workouts) {
+  if (workouts.length < 3) return null;
+  const DAY = 864e5, now = Date.now();
+  const last = store.lastBackup ? Date.parse(store.lastBackup) : null;
+  const since = last ?? Date.parse(workouts[0].date);
+  if (now - since < 30 * DAY) return null;
+  if (last && !workouts.some((w) => Date.parse(w.updatedAt || w.date) > last)) return null;
+  const snooze = store.backupSnoozeUntil;
+  if (snooze && now < Date.parse(snooze)) return null;
+  return h('div', { class: 'card' },
+    h('h3', {}, '💾 Back up your workouts'),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, last
+      ? `Your last backup was ${Math.round((now - last) / DAY)} days ago. Your history lives only on this phone, so save a fresh copy.`
+      : 'Your history lives only on this phone. Save a copy to Google Drive, iCloud or your email so a lost or new phone doesn\'t wipe it.'),
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { class: 'btn small primary', onclick: () => saveBackup() }, 'Save backup'),
+      h('button', { class: 'linkbtn', onclick: () => { store.backupSnoozeUntil = new Date(now + 7 * DAY).toISOString(); render(); } }, 'Not now')));
+}
+
+// The cloud man on Today matches the moment: crowned after winning the crew week, asleep on a rest pass,
+// arms crossed when the streak ends tonight, flexing the rest of the time.
+function todayMascot(rest) {
+  const pass = myPoints().pass;
+  if (pass.usingNow) return 'img/cloudman-rest.png';
+  if (rest.urgent) return 'img/cloudman-waiting.png';
+  if (recapDue() && store.crewFeed && champsOf(crewPoints()).some((c) => c.member === store.crewMember.id)) return 'img/cloudman-king.png';
+  return 'img/cloudman-flex.png';
+}
+
 function installCard() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (standalone || store.installHintDismissed) return null;
@@ -704,7 +757,7 @@ function renderToday() {
 
   mount([
     topbar(),
-    h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-flex.png', alt: '', style: 'width:104px' }),
+    h('div', { class: 'hello' }, h('img', { src: todayMascot(rest), alt: '', style: 'width:104px' }),
       h('div', {}, h('h1', {}, `Hey ${profile.name}`), h('p', { class: 'muted' }, wk.thisWeek >= wk.planned ? 'Week done. Nice work! ☁️' : 'Ready to get stronger?'))),
     h('div', { class: 'card', style: 'margin-top:16px' },
       h('div', { class: 'row between' },
@@ -726,6 +779,7 @@ function renderToday() {
     crewCards(),
     rest.urgent ? null : restPassCard(rest),
     offer,
+    backupCard(workouts),
     installCard(),
   ], { tabs: 'today' });
 }
@@ -741,6 +795,21 @@ function startWorkout(dayIdx) {
 }
 
 // ---------- workout logging ----------
+// Typed boxes → saved entries. Exercises with no reps are left out; missing = the first one that still needs a weight.
+function entriesFrom(items) {
+  const entries = [];
+  let missing = null;
+  items.forEach((it, idx) => {
+    const reps = it.reps.map((r) => (r === '' ? 0 : Number(r)));
+    if (!reps.some((r) => r > 0)) return;
+    const load = EX[it.exId]?.load;
+    let weight = it.weight === '' ? null : Number(it.weight);
+    if (weight == null) { if (load === 'bw' || load === 'band') weight = 0; else if (missing == null) missing = idx; }
+    entries.push({ exId: it.exId, slot: it.slot, weight, reps, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh });
+  });
+  return { entries, missing };
+}
+
 let removeMode = false; // "Remove exercise" tapped: the next exercise tapped is the one to remove
 function renderWorkout() {
   const draft = store.draft;
@@ -911,16 +980,7 @@ function renderWorkout() {
   };
 
   const finish = () => {
-    const entries = [];
-    let missing = null;
-    draft.items.forEach((it, idx) => {
-      const reps = it.reps.map((r) => (r === '' ? 0 : Number(r)));
-      if (!reps.some((r) => r > 0)) return;
-      const ex = EX[it.exId];
-      let weight = it.weight === '' ? null : Number(it.weight);
-      if (weight == null) { if (ex.load === 'bw' || ex.load === 'band') weight = 0; else if (!missing) missing = idx; }
-      entries.push({ exId: it.exId, slot: it.slot, weight, reps, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh });
-    });
+    const { entries, missing } = entriesFrom(draft.items);
     if (missing != null) {
       if (draft.items[missing].collapsed) { draft.items[missing].collapsed = false; save(); renderWorkout(); }
       const el = document.querySelector(`#ex-${missing} .weight input`);
@@ -938,7 +998,8 @@ function renderWorkout() {
     store.nextDay = (draft.dayIdx + 1) % program.days.length;
     store.draft = null;
     sessionStorage.setItem('cc:lastBests', JSON.stringify(newBests(workout, before)));
-    syncCrew().catch(() => {}); // the crew sees it next time they look; no waiting here
+    finishSync = { id: workout.id, done: syncCrew() }; // the crew sees it next time they look; no waiting here
+    finishSync.done.catch(() => {});
     sessionStorage.setItem('cc:celebrate', '1');
     finishVideo(() => go('#/done/' + workout.id));
   };
@@ -963,24 +1024,67 @@ function renderWorkout() {
 }
 
 // ---------- workout finished ----------
+let finishSync = null; // { id, done }: the crew sync started when that workout was finished
+
+function pointsCard(w) {
+  const pts = pointsFrom(w.id);
+  const rows = [['🏋️ Workout', pts.work], ['✅ Hit your weekly plan', pts.plan], ['⭐ New bests', pts.bests], ['🔥 Streak bonus', pts.streak]].filter(([, n]) => n > 0);
+  const sameDay = store.workouts.some((x) => x.id !== w.id && countsAsWorkout(x) && new Date(x.date).toDateString() === new Date(w.date).toDateString());
+  const why = !countsAsWorkout(w) ? `A workout needs at least ${PTS.minExercises} exercises and ${PTS.minSets} sets to score.`
+    : sameDay ? 'You already scored today. One workout a day counts.'
+    : `You already scored ${PTS.workoutsCounted} workouts this week. That's the max.`;
+  if (!pts.total) return h('div', { class: 'card', style: 'margin-top:14px' }, h('b', {}, 'No points this time'), h('p', { class: 'small muted', style: 'margin-top:6px' }, why));
+  return h('div', { class: 'card center points-card', style: 'margin-top:14px' },
+    h('div', { class: 'big-num gold' }, `+${pts.total}`), h('div', { class: 'small muted' }, pts.total === 1 ? 'point' : 'points'),
+    h('ul', { class: 'exlist' }, rows.map(([what, n]) => h('li', {}, h('span', {}, what), h('b', {}, `+${n}`)))));
+}
+
+// Your place on the crew board. Fills in when the sync that started at Finish comes back.
+function finishBoard(id) {
+  const box = h('div', { style: 'margin-top:14px' });
+  if (!store.crewMember) {
+    box.append(h('div', { class: 'card row between' }, h('span', { class: 'small muted' }, 'See how you rank against your friends.'), h('button', { class: 'btn small', style: 'white-space:nowrap;flex:none', onclick: () => go('#/crew') }, 'Join the crew')));
+    return box;
+  }
+  const show = () => {
+    const p = crewPoints(), me = store.crewMember?.id, mine = p && ranked(p.now).find((r) => r.member === me);
+    if (!mine || p.now.length < 2) return box.replaceChildren();
+    const names = Object.fromEntries((store.crewFeed.members || []).map((m) => [m.id, m.name]));
+    box.replaceChildren(h('div', { class: 'card' },
+      h('div', { class: 'row between' }, h('b', {}, 'Crew board'), h('b', { class: 'gold' }, `${MEDALS[mine.rank - 1] || ''} ${ordinal(mine.rank)} place`)),
+      h('p', { class: 'small muted', style: 'margin-top:6px' }, catchLine(p.now, me, (m) => names[m] || 'Someone'))));
+  };
+  if (finishSync?.id !== id) { show(); return box; }
+  box.append(h('div', { class: 'card small muted' }, 'Checking the crew board…'));
+  finishSync.done.then(show, () => box.replaceChildren(h('div', { class: 'card small muted' }, "Couldn't reach the crew. Your points go up next time you open Cloud Crew.")));
+  return box;
+}
+
 function renderDone(id) {
   const workouts = store.workouts, profile = store.profile;
   const w = workouts.find((x) => x.id === id);
   if (!w) return go('#/today');
   const bests = JSON.parse(sessionStorage.getItem('cc:lastBests') || '[]').filter((b) => b.prev); // first-ever numbers are not "new bests"
   const wk = weekly(workouts, plannedDays());
+  const mine = myPoints(), week = mine.weeks[mine.weeks.length - 1];
+  const left = Math.max(1, Math.max(wk.planned, PTS.planMin) - week.real);
+  const streakLine = week.hit ? `Week complete! 🔥 ${mine.streak}-week streak`
+    : `${left} more workout${left === 1 ? '' : 's'} this week ${left === 1 && !mine.streak ? 'starts' : mine.streak ? (left === 1 ? 'keeps' : 'keep') : 'start'} ${mine.streak ? `your 🔥 ${mine.streak}-week streak going` : 'a 🔥 streak'}.`;
   const party = sessionStorage.getItem('cc:celebrate') === '1';
   sessionStorage.removeItem('cc:celebrate');
   if (party) setTimeout(celebrate, 650); // starts as the clouds clear
   mount([
-    h('img', { class: 'mascot' + (party ? ' pop-in' : ''), src: 'img/cloudman-flex.png', alt: 'Cloud man flexing', style: 'max-width:64%;margin:12px auto 8px' }),
+    h('img', { class: 'mascot' + (party ? ' pop-in' : ''), src: bests.length ? 'img/cloudman-best.png' : 'img/cloudman-flex.png', alt: bests.length ? 'Cloud man holding his belt overhead' : 'Cloud man flexing', style: 'max-width:46%;margin:4px auto 6px' }),
     h('h1', { class: 'center' }, `Nice work, ${profile.name}!`),
     h('p', { class: 'center muted', style: 'margin-top:6px' }, `${w.dayName} saved.`),
-    h('div', { class: 'card', style: 'margin-top:18px' },
+    pointsCard(w),
+    h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
-      wk.thisWeek >= wk.planned ? h('p', { class: 'small', style: 'margin-top:8px;color:var(--up)' }, myPoints().streak ? `Week complete! 🔥 ${myPoints().streak}-week streak` : 'Week complete!') : null),
+      h('p', { class: 'small', style: 'margin-top:8px;color:' + (week.hit ? 'var(--up)' : 'var(--muted)') }, streakLine)),
     bests.length ? h('div', { class: 'card' }, h('h3', {}, '🏆 New bests'),
       h('ul', { class: 'exlist' }, bests.map((b) => h('li', {}, h('span', {}, EX[b.exId].name), h('span', { class: 'sets', style: 'color:var(--up)' }, fmtSet(b.best)))))) : null,
+    finishBoard(id),
+    h('div', { class: 'center' }, h('button', { class: 'linkbtn', onclick: () => go('#/edit/' + id) }, 'Typed something wrong? Fix it')),
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => go('#/today') }, 'Done'))),
   ]);
 }
@@ -1010,6 +1114,30 @@ function lineChart(points, { unit = 'lb' } = {}) {
   return svg;
 }
 
+// Small line beside each lift: strength over the last 10 sessions.
+function sparkline(points, dir) {
+  const W = 72, H = 30, P = 4, pts = points.slice(-10);
+  if (pts.length < 2) return null;
+  const ys = pts.map((p) => p.y), min = Math.min(...ys), max = Math.max(...ys);
+  const x = (i) => P + (i * (W - 2 * P)) / (pts.length - 1), y = (v) => (max === min ? H / 2 : P + (1 - (v - min) / (max - min)) * (H - 2 * P));
+  const ns = 'http://www.w3.org/2000/svg', color = dir < 0 ? 'var(--down)' : max === min ? 'var(--muted)' : 'var(--accent)';
+  const el = (tag, attrs) => { const n = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'spark', 'aria-hidden': 'true' });
+  svg.append(el('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join(' '), fill: 'none', style: `stroke:${color}`, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+    el('circle', { cx: x(pts.length - 1), cy: y(ys[ys.length - 1]), r: 3, style: `fill:${color}` }));
+  return svg;
+}
+
+// The big number on top: pounds lifted since day one, or reps for someone who has only used bodyweight.
+function totalCard(workouts) {
+  const all = totalLifted(workouts), wk = totalLifted(workouts.filter((w) => weekKey(w.date) === weekKey(new Date())));
+  const k = all.lb ? 'lb' : 'reps', unit = k === 'lb' ? 'lb' : 'reps';
+  return h('div', { class: 'card total-card' },
+    h('div', { class: 'small muted' }, k === 'lb' ? 'Total lifted' : 'Total reps'),
+    h('div', { class: 'big-num gold' }, all[k].toLocaleString(), k === 'lb' ? h('span', { class: 'unit' }, ' lb') : null),
+    h('div', { class: 'small muted' }, `${wk[k] ? `${wk[k].toLocaleString()} ${unit} this week` : 'Nothing yet this week'} · ${workouts.length} workout${workouts.length === 1 ? '' : 's'}`));
+}
+
 function arrowEl(t) {
   const cls = t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'flat';
   return h('span', { class: 'arrow ' + cls, 'aria-label': t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'no change' }, t.arrow);
@@ -1017,36 +1145,29 @@ function arrowEl(t) {
 
 function renderProgress() {
   const workouts = store.workouts;
-  const bw = store.bodyweight;
   const lastSeen = {};
   for (const w of workouts) for (const e of w.entries) if (!lastSeen[e.exId] || w.date > lastSeen[e.exId]) lastSeen[e.exId] = w.date;
   const lifts = Object.keys(lastSeen).sort((a, b) => lastSeen[b].localeCompare(lastSeen[a]));
-  const bwInput = h('input', { class: 'field', inputmode: 'decimal', placeholder: bw.length ? `Last: ${fmtW(bw[bw.length - 1].lb)}` : 'e.g. 180', style: 'flex:1' });
 
   mount([
     topbar('Progress'),
-    lifts.length ? h('div', { class: 'card' }, lifts.map((id) => {
+    lifts.length ? totalCard(workouts) : null,
+    lifts.length ? h('div', { class: 'section-title' }, 'Your lifts') : null,
+    lifts.length ? h('div', { class: 'card lifts' }, lifts.map((id) => {
       const hist = history(id, workouts);
       const t = trend(id, workouts);
       const latest = hist[hist.length - 1]?.best, prev = hist[hist.length - 2]?.best;
-      return h('div', { class: 'lift', onclick: () => go('#/progress/' + id) }, arrowEl(t),
+      return h('button', { class: 'lift', onclick: () => go('#/progress/' + id) }, arrowEl(t),
         h('div', { class: 'grow' }, h('b', {}, EX[id].name),
-          h('div', { class: 'small muted' }, `Best set: ${fmtSet(latest)}${t.dir > 0 && prev ? `, up from ${fmtSet(prev)}` : t.dir < 0 && prev ? `, was ${fmtSet(prev)}` : ''}`)),
-        h('span', { class: 'muted' }, '›'));
+          h('div', { class: 'small muted' }, `${fmtSet(latest)}${t.dir > 0 && prev ? `, up from ${fmtSet(prev)}` : t.dir < 0 && prev ? `, was ${fmtSet(prev)}` : ''}`)),
+        sparkline(strengthLine(id, workouts).points, t.dir) || h('span', { class: 'muted' }, '›'));
     })) : h('div', { class: 'card center stack' }, h('img', { class: 'mascot sm', src: 'img/cloudman-stand.png', alt: '' }), h('p', { class: 'muted' }, 'Finish your first workout and your lifts show up here.')),
 
-    h('div', { class: 'section-title' }, 'Bodyweight (optional)'),
-    h('div', { class: 'card' },
-      h('div', { class: 'row' }, bwInput, h('button', { class: 'btn', onclick: () => {
-        const v = Number(bwInput.value);
-        if (!v || v < 50 || v > 700) return toast('Enter your weight in lb');
-        store.addBodyweight(v); toast('Saved'); render();
-      } }, 'Save')),
-      bw.length >= 2 ? lineChart(bw.map((b) => ({ date: b.date, y: b.lb }))) : bw.length === 1 ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `${fmtW(bw[0].lb)} lb on ${fmtDate(bw[0].date)}. Log again to see a chart.`) : null),
-
-    workouts.length ? [h('div', { class: 'section-title' }, 'Workout history'),
-      h('div', { class: 'card' }, [...workouts].reverse().map((w) => h('div', { class: 'lift', onclick: () => go('#/log/' + w.id) },
-        h('div', { class: 'grow' }, h('b', {}, fmtDate(w.date)), h('div', { class: 'small muted' }, `${w.dayName} · ${w.entries.length} exercises`)),
+    h('div', { class: 'section-title' }, 'Workout history'),
+    h('button', { class: 'btn block dashed', style: 'margin-bottom:12px', onclick: () => go('#/edit/new') }, '+ Add a workout you forgot'),
+    workouts.length ? [
+      h('div', { class: 'card' }, [...workouts].reverse().map((w) => h('button', { class: 'lift', onclick: () => go('#/log/' + w.id) },
+        h('div', { class: 'grow' }, h('b', {}, fmtDate(w.date)), h('div', { class: 'small muted' }, `${w.dayName} · ${w.entries.length} exercise${w.entries.length === 1 ? '' : 's'}`)),
         h('span', { class: 'muted' }, '›'))))] : null,
   ], { tabs: 'progress' });
 }
@@ -1058,13 +1179,15 @@ function renderLift(exId) {
   const hist = history(exId, workouts);
   const best = allTimeBest(exId, workouts);
   const entries = workouts.flatMap((w) => w.entries.filter((e) => e.exId === exId).map((e) => ({ ...e, date: w.date }))).reverse();
-  const bw = (ex.load === 'bw' || ex.load === 'band') && hist.every((x) => !x.best.weight);
+  const line = strengthLine(exId, workouts);
   mount([
     topbar(ex.name, '#/progress'),
     h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'All-time best set'), h('h2', {}, fmtSet(best))), arrowEl(trend(exId, workouts))),
-      hist.length ? lineChart(hist.map((x) => ({ date: x.date, y: bw ? x.best.reps : x.best.weight })), { unit: bw ? 'reps' : 'lb' }) : null,
-      h('p', { class: 'tiny muted', style: 'margin-top:8px' }, bw ? 'Reps on your best set each session.' : 'Weight on your best set each session.')),
+      hist.length ? h('div', { class: 'small muted', style: 'margin-top:14px' }, line.unit === 'reps' ? 'Reps over time' : 'Strength over time') : null,
+      line.points.length ? lineChart(line.points, { unit: line.unit }) : null,
+      h('p', { class: 'tiny muted', style: 'margin-top:8px' }, line.unit === 'reps' ? 'Reps on your best set each session.'
+        : `The most you could probably lift once${ex.load === 'db' ? ' in each hand' : ''}, worked out from the weight and reps of your best set. More reps or more weight both move it up.`)),
     h('div', { class: 'section-title' }, 'Every session'),
     h('div', { class: 'card' }, entries.map((e) => h('div', { class: 'histrow' }, h('span', {}, fmtDate(e.date)),
       h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
@@ -1095,10 +1218,91 @@ function renderLog(id) {
     h('p', { class: 'muted', style: 'margin:-8px 0 14px' }, w.dayName),
     h('div', { class: 'card' }, w.entries.map((e) => h('div', { class: 'histrow' }, h('b', {}, EX[e.exId]?.name || e.exId),
       h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
+    h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => go('#/edit/' + id) }, 'Edit this workout'),
     h('div', { class: 'center', style: 'margin-top:14px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
       if (confirm('Delete this workout from your history? This cannot be undone.')) { store.deleteWorkout(id); syncCrew().catch(() => {}); go('#/progress'); }
     } }, 'Delete this workout')),
   ], { tabs: 'progress' });
+}
+
+// ---------- fix a saved workout, or add one you forgot ----------
+let editing = null; // { key, id, date: 'YYYY-MM-DD', dayIdx, dayName, items, start } while the screen is open
+const dayStr = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const blankItems = (items) => items.map((it) => ({ ...it, weight: '', reps: Array(it.sets).fill('') }));
+
+function renderEdit(param) {
+  const isNew = param === 'new', old = isNew ? null : store.workouts.find((x) => x.id === param);
+  if (!isNew && !old) return go('#/progress');
+  const days = store.program.days, dayName = (i) => (i == null ? 'Other workout' : `${days[i].name} · ${days[i].focus}`);
+  const snap = (e) => JSON.stringify([e.date, e.dayIdx, e.items.map((it) => [it.exId, it.weight, it.reps])]);
+  if (editing?.key !== param) {
+    if (isNew) {
+      const i = store.nextDay % days.length, y = new Date(); y.setDate(y.getDate() - 1);
+      editing = { key: param, id: uid(), date: dayStr(y), dayIdx: i, dayName: dayName(i), items: blankItems(days[i].items) };
+    } else {
+      editing = { key: param, id: old.id, date: dayStr(old.date), dayIdx: old.dayIdx, dayName: old.dayName,
+        items: old.entries.map((e) => ({ ...e, weight: e.weight ? String(e.weight) : '', reps: Array.from({ length: Math.max(e.reps.length, e.sets || 0) }, (_, i) => (e.reps[i] ? String(e.reps[i]) : '')) })) };
+    }
+    editing.start = snap(editing);
+  }
+  const ed = editing, back = isNew ? '#/progress' : '#/log/' + param;
+  const typed = () => ed.items.some((it) => it.weight !== '' || it.reps.some((r) => r !== ''));
+
+  const pickDay = (i) => {
+    if (i === ed.dayIdx) return;
+    if (typed() && !confirm('Switch days? The numbers you typed will be cleared.')) return;
+    ed.dayIdx = i; ed.dayName = dayName(i); ed.items = i == null ? [] : blankItems(days[i].items);
+    renderEdit(param);
+  };
+
+  const card = (it, idx) => {
+    const ex = EX[it.exId] || { name: 'Exercise', load: 'mach' };
+    const box = (label, value, mode, clean, set) => h('div', { class: 'cell' + (mode === 'decimal' ? ' weight' : '') }, h('label', {}, label),
+      h('input', { inputmode: mode, 'aria-label': `${ex.name} ${label}`, value, maxlength: mode === 'decimal' ? 5 : 3,
+        oninput: (e) => { e.target.value = e.target.value.replace(clean, ''); e.target.classList.remove('error'); set(e.target.value); } }));
+    return h('div', { class: 'ex', id: 'ed-' + idx },
+      h('div', { class: 'row between' }, h('div', { class: 'ex-name grow' }, ex.name),
+        h('button', { class: 'linkbtn small', style: 'color:var(--down)', 'aria-label': `Remove ${ex.name}`, onclick: () => { ed.items.splice(idx, 1); renderEdit(param); } }, 'Remove')),
+      h('div', { class: 'log' }, it.reps.map((r, si) => box(`Set ${si + 1}`, r, 'numeric', /\D/g, (v) => { it.reps[si] = v; })),
+        ex.load === 'band' ? null : [h('div', { class: 'sep' }), box(ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb', it.weight, 'decimal', /[^0-9.]/g, (v) => { it.weight = v; })]));
+  };
+
+  const save = () => {
+    const { entries, missing } = entriesFrom(ed.items);
+    if (!ed.date || ed.date > dayStr(new Date())) return toast('Pick today or an earlier day');
+    if (missing != null) {
+      const el = document.querySelector(`#ed-${missing} .weight input`);
+      el.classList.add('error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus();
+      return toast(`Add the weight for ${EX[ed.items[missing].exId]?.name || 'this exercise'}`);
+    }
+    if (!entries.length) return toast('Type your reps for at least one set');
+    let date = old?.date;
+    if (!old || ed.date !== dayStr(old.date)) { // a new day keeps the old time, or noon for one added late
+      const t = old ? new Date(old.date) : null, [y, m, d] = ed.date.split('-').map(Number);
+      date = new Date(Math.min(Date.now(), new Date(y, m - 1, d, t ? t.getHours() : 12, t ? t.getMinutes() : 0))).toISOString();
+    }
+    const newest = store.workouts.every((w) => w.id === ed.id || w.date < date);
+    store.addWorkout({ ...(old || {}), id: ed.id, date, dayIdx: ed.dayIdx, dayName: ed.dayName, entries });
+    if (isNew && newest && ed.dayIdx != null) store.nextDay = (ed.dayIdx + 1) % days.length; // forgot Day 1? Day 2 is next
+    syncCrew().catch(() => {});
+    toast(isNew ? 'Workout added' : 'Changes saved');
+    location.replace('#/log/' + ed.id);
+  };
+
+  const clash = () => store.workouts.some((w) => w.id !== ed.id && dayStr(w.date) === ed.date);
+  mount([
+    h('header', { class: 'topbar' },
+      h('button', { class: 'back', 'aria-label': 'Back', onclick: () => { if (snap(ed) === ed.start || confirm('Leave without saving?')) go(back); } }, h('span', { class: 'chev' }, '‹'), 'Back'),
+      h('h2', { class: 'grow' }, isNew ? 'Add a past workout' : 'Edit workout')),
+    h('div', { class: 'card stack', style: 'margin-bottom:12px' },
+      h('label', { class: 'cx-label', style: 'margin-top:0' }, 'What day was it?', h('input', { class: 'field', type: 'date', max: dayStr(new Date()), value: ed.date, onchange: (e) => { ed.date = e.target.value; renderEdit(param); } })),
+      clash() ? h('p', { class: 'small muted' }, 'You already have a workout on this day. Both are saved, but one a day counts for points.') : null,
+      isNew ? h('div', {}, h('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Which workout?'),
+        h('div', { class: 'chips' }, [...days.map((_, i) => i), null].map((i) => h('button', { class: 'chip', 'aria-pressed': String(ed.dayIdx === i), onclick: () => pickDay(i) }, i == null ? 'Something else' : dayName(i))))) : null),
+    ed.items.map(card),
+    h('button', { class: 'btn dashed block', style: 'margin-top:12px', onclick: () => pickExercise({ exclude: ed.items.map((x) => x.exId), onPick: (exId) => { ed.items.push(...blankItems([newItem(exId, store.program.goal)])); renderEdit(param); } }) }, '+ Add exercise'),
+    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: save }, isNew ? 'Save workout' : 'Save changes'))),
+  ]);
 }
 
 // ---------- Cloud Crew ----------
@@ -1588,11 +1792,7 @@ function renderMe() {
     h('div', { class: 'card stack' },
       h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud Crew only gets short summaries of your workouts, never your weights. A backup file keeps your full history safe; it also brings your crew spot to a new phone.'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn small grow', onclick: () => {
-          const blob = new Blob([JSON.stringify(store.exportAll(), null, 2)], { type: 'application/json' });
-          const a = h('a', { href: URL.createObjectURL(blob), download: `cloud-city-backup-${new Date().toISOString().slice(0, 10)}.json` });
-          document.body.append(a); a.click(); a.remove();
-        } }, 'Save backup'),
+        h('button', { class: 'btn small grow', onclick: () => saveBackup() }, 'Save backup'),
         h('button', { class: 'btn small grow', onclick: () => fileInput.click() }, 'Restore backup'), fileInput)),
     h('div', { class: 'section-title' }, 'The science'),
     h('details', { class: 'card science' },
