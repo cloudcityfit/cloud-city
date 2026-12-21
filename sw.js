@@ -5,7 +5,7 @@ const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/clouds.js', 'js/crew.js', 'js/store.js', 'js/engine/program.js', 'js/engine/progress.js', 'js/engine/points.js',
   'js/data/exercises.js', 'js/data/science.js', 'js/data/videos.js',
-  'img/sky.jpg', 'img/logo-cloud-city-black.png', 'img/logo-cloud-city.svg', 'img/icons/today.svg', 'img/icons/progress.svg', 'img/icons/crew.svg', 'img/icons/me.svg', 'img/cloudman-glow.png', 'img/cloudman-captain.png', 'img/crew-handshake.png', 'img/cloud-face.png', 'img/cloudman-flex.png', 'img/cloudman-best.png', 'img/cloudman-rest.png', 'img/cloudman-waiting.png', 'img/cloudman-king.png', 'img/cloudman-stand.png',
+  'img/sky.webp', 'img/logo-cloud-city-black.webp', 'img/logo-cloud-city.svg', 'img/icons/today.svg', 'img/icons/progress.svg', 'img/icons/crew.svg', 'img/icons/me.svg', 'img/cloudman-glow.webp', 'img/cloudman-captain.webp', 'img/crew-handshake.webp', 'img/cloud-face.png', 'img/cloudman-flex.webp', 'img/cloudman-best.webp', 'img/cloudman-rest.webp', 'img/cloudman-waiting.webp', 'img/cloudman-king.webp', 'img/cloudman-stand.webp',
   'img/icon-192.png', 'img/icon-512.png', 'img/icon-maskable-512.png', 'img/apple-touch-icon.png',
 ];
 

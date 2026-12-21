@@ -240,7 +240,7 @@ button.lift { width: 100%; background: none; border: 0; border-top: 1px solid va
 .evkey .ev { min-width: 132px; text-align: center; }
 
 /* ---------- Opening animation ----------
-   Blue cloud sky (Rico's art, img/sky.jpg, used as is: no mirroring or tiling) fills the height and pans right to left,
+   Blue cloud sky (Rico's art, img/sky.webp, used as is: no mirroring or tiling) fills the height and pans right to left,
    the black cloud pops in, the cloud man bounces in and flexes, sparkles pop, CLOUD CITY drops in under him. About 3.5 s (Rico); a tap skips it.
    Built to stay smooth on phones: nothing starts until every picture is loaded and decoded (js adds .go), only transform and
    opacity move, and there are no filters, masks or vector art in it. */
@@ -254,10 +254,10 @@ button.lift { width: 100%; background: none; border: 0; border-top: 1px solid va
   background: radial-gradient(ellipse 80% 24% at 50% 70%, rgba(240, 245, 255, .5), rgba(240, 245, 255, 0) 100%),
     rgba(226, 236, 255, .4); }
 .intro-sky { position: absolute; top: 0; bottom: 0; left: 0; width: max(calc(100vh * 300 / 446), calc(100vw + 12vh)); will-change: transform;
-  background: #0b3270 url(../img/sky.jpg) center / cover no-repeat; }
+  background: #0b3270 url(../img/sky.webp) center / cover no-repeat; }
 #intro.go .intro-sky { animation: skyIn .6s ease-out both, skyScroll 3.6s cubic-bezier(.25, .5, .5, 1) both; }
 .intro-hero { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; }
-/* The cloud man on his own (Rico dropped the black cloud): img/cloudman-glow.png is the cut-out man with a soft dark
+/* The cloud man on his own (Rico dropped the black cloud): img/cloudman-glow.webp is the cut-out man with a soft dark
    navy shadow baked in (design/make-man-glow.ps1) so he pops on the light sky without a CSS filter. */
 .intro-ring { position: relative; width: min(75vw, 306px); aspect-ratio: 680 / 683; will-change: transform; }
 .intro-man { position: absolute; inset: 0; will-change: transform, opacity; }
@@ -419,3 +419,5 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 /* Bar offering a freshly installed version */
 .update-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 16px; background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--radius); font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.steps { margin: 8px 0 0 18px; padding: 0; display: grid; gap: 4px; }
+.milestone { border-color: var(--accent); background: linear-gradient(180deg, rgba(242,193,78,.12), var(--surface)); }

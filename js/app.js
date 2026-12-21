@@ -486,7 +486,26 @@ function mount(nodes, { tabs = null, view = location.hash } = {}) {
   // Re-drawing the same screen (e.g. tapping a chip) keeps your place; a new screen starts at the top.
   window.scrollTo(0, view === lastView ? y : 0);
   lastView = view;
+  chainLogInputs();
 }
+
+// In each exercise's row of boxes (sets, then weight), the keyboard's Next key moves to the next box
+// and the last box gets Done. Android keyboards show it; the iPhone number pad has no such key.
+function chainLogInputs() {
+  app.querySelectorAll('.log').forEach((log) => {
+    const ins = [...log.querySelectorAll('input')];
+    ins.forEach((el, i) => el.setAttribute('enterkeyhint', i < ins.length - 1 ? 'next' : 'done'));
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+  const log = e.target.closest('.log');
+  if (!log) return;
+  e.preventDefault();
+  const ins = [...log.querySelectorAll('input')];
+  const next = ins[ins.indexOf(e.target) + 1];
+  if (next) next.focus(); else e.target.blur();
+});
 
 // ---------- router ----------
 function render() {
@@ -566,7 +585,7 @@ function renderSetup() {
     const btn = h('button', { class: 'btn primary block', disabled: !d.name.trim(), onclick: next }, s.editing ? 'Next' : "Let's go");
     body = [
       topbar(null, s.editing ? back : null),
-      h('img', { class: 'mascot', src: 'img/cloudman-flex.png', alt: 'Cloud City mascot flexing', style: 'max-width:62%;margin:8px auto 18px' }),
+      h('img', { class: 'mascot', src: 'img/cloudman-flex.webp', alt: 'Cloud City mascot flexing', style: 'max-width:62%;margin:8px auto 18px' }),
       h('h1', { class: 'center' }, s.editing ? 'Change your setup' : 'Welcome to Cloud City'),
       h('p', { class: 'muted center', style: 'margin:8px 0 22px' }, s.editing ? 'Changing your setup builds a fresh 8-week program. Your history stays.' : 'A few quick taps and your program is ready.'),
       h('label', { class: 'small muted' }, "What's your name?"), h('div', { style: 'margin-top:8px' }, input),
@@ -638,7 +657,7 @@ function renderPlan(isNew) {
   const goalName = GOALS.find((g) => g.id === p.goal)?.name;
   mount([
     topbar(isNew ? 'Your program' : 'My plan', isNew ? () => (sessionStorage.getItem('cc:fromSetup') ? window.history.back() : go('#/setup/5')) : '#/me'),
-    isNew ? h('div', { class: 'hello', style: 'margin-bottom:16px' }, h('img', { src: 'img/cloudman-stand.png', alt: '' }),
+    isNew ? h('div', { class: 'hello', style: 'margin-bottom:16px' }, h('img', { src: 'img/cloudman-stand.webp', alt: '' }),
       h('div', {}, h('h2', {}, `Ready, ${profile.name}!`), h('p', { class: 'muted small' }, 'Built from your answers and today\'s best research. Tap a cloud to see why.'))) : null,
     h('div', { class: 'card stack' },
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Plan'), h('b', {}, `${p.daysPerWeek} day${p.daysPerWeek > 1 ? 's' : ''} a week · ${p.split}`)), whyButton(['split'], ctxFor())),
@@ -705,23 +724,42 @@ function backupCard(workouts) {
 // arms crossed when the streak ends tonight, flexing the rest of the time.
 function todayMascot(rest) {
   const pass = myPoints().pass;
-  if (pass.usingNow) return 'img/cloudman-rest.png';
-  if (rest.urgent) return 'img/cloudman-waiting.png';
-  if (recapDue() && store.crewFeed && champsOf(crewPoints()).some((c) => c.member === store.crewMember.id)) return 'img/cloudman-king.png';
-  return 'img/cloudman-flex.png';
+  if (pass.usingNow) return 'img/cloudman-rest.webp';
+  if (rest.urgent) return 'img/cloudman-waiting.webp';
+  if (recapDue() && store.crewFeed && champsOf(crewPoints()).some((c) => c.member === store.crewMember.id)) return 'img/cloudman-king.webp';
+  return 'img/cloudman-flex.webp';
 }
 
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  || (location.hostname === '127.0.0.1' && localStorage.getItem('cc:dev:ios') === '1'); // test switch, this PC only
 function installCard() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (standalone || store.installHintDismissed) return null;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const dismiss = () => { store.installHintDismissed = true; render(); };
-  return h('div', { class: 'card' },
-    h('div', { class: 'row between' }, h('h3', {}, '📲 Put Cloud City on your home screen'), h('button', { class: 'linkbtn', onclick: dismiss, 'aria-label': 'Dismiss' }, '✕')),
-    h('p', { class: 'small muted', style: 'margin-top:6px' }, ios
-      ? 'In Safari, tap the Share button (square with an arrow), then "Add to Home Screen".'
-      : 'Open your browser menu (⋮) and tap "Install app" or "Add to Home screen".'),
-    deferredInstall ? h('button', { class: 'btn small primary', style: 'margin-top:10px', onclick: async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; dismiss(); } }, 'Install') : null);
+  if (standalone) return null;
+  if (!isIOS) {
+    if (store.installHintDismissed) return null;
+    const dismiss = () => { store.installHintDismissed = true; render(); };
+    return h('div', { class: 'card' },
+      h('div', { class: 'row between' }, h('h3', {}, '📲 Put Cloud City on your home screen'), h('button', { class: 'linkbtn', onclick: dismiss, 'aria-label': 'Dismiss' }, '✕')),
+      h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Open your browser menu (⋮) and tap "Install app" or "Add to Home screen".'),
+      deferredInstall ? h('button', { class: 'btn small primary', style: 'margin-top:10px', onclick: async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; dismiss(); } }, 'Install') : null);
+  }
+  // iPhone and iPad: Safari erases a site's saved data after about a week unused, so this card can only be put off a week at a time.
+  // A home screen app keeps its own separate storage, so the history has to travel by backup file.
+  const snooze = store.installHintSnooze;
+  if (snooze && Date.now() < Date.parse(snooze)) return null;
+  const has = store.workouts.length > 0;
+  const later = () => { store.installHintSnooze = new Date(Date.now() + 7 * 864e5).toISOString(); render(); };
+  return h('div', { class: 'card ios-keep' },
+    h('h3', {}, '📲 Keep your workouts safe'),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, "On iPhone, Safari erases Cloud City's saved workouts if you don't open it for about a week. Apps on your home screen don't get erased."),
+    has ? h('ol', { class: 'small steps' },
+      h('li', {}, 'Tap ', h('b', {}, 'Save backup'), ' below.'),
+      h('li', {}, 'Tap the Share button (square with an arrow), then ', h('b', {}, 'Add to Home Screen'), '.'),
+      h('li', {}, 'Open Cloud City from your home screen, go to ', h('b', {}, 'Me'), ' and tap ', h('b', {}, 'Restore backup'), '.'))
+      : h('p', { class: 'small', style: 'margin-top:8px' }, 'Tap the Share button (square with an arrow), then ', h('b', {}, 'Add to Home Screen'), ', and use Cloud City from there.'),
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      has ? h('button', { class: 'btn small primary', onclick: () => saveBackup() }, 'Save backup') : null,
+      h('button', { class: 'linkbtn', onclick: later }, 'Remind me next week')));
 }
 
 function renderToday() {
@@ -772,11 +810,12 @@ function renderToday() {
       h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))),
       draft ? null : h('div', { class: 'center' }, h('button', { class: 'linkbtn', onclick: otherDays }, 'Do a different day'))),
     h('div', { class: 'center', style: 'margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => go('#/plan') }, `See my whole plan · week ${Math.min(week, 8)} of 8`)),
+    isIOS ? installCard() : null,
     crewCards(),
     rest.urgent ? null : restPassCard(rest),
     offer,
     backupCard(workouts),
-    installCard(),
+    isIOS ? null : installCard(),
   ], { tabs: 'today' });
 }
 
@@ -1056,11 +1095,29 @@ function finishBoard(id) {
   return box;
 }
 
+// Big round numbers reached by this workout: the 10th, 25th, 50th and 100th workout (then every 50th),
+// and 100,000 / 250,000 / 500,000 / 1,000,000 lb lifted since day one (then every million).
+function milestonesFor(w, workouts) {
+  const n = workouts.findIndex((x) => x.id === w.id) + 1;
+  if (!n || n !== workouts.length) return []; // only the newest workout, not one added to the past
+  const out = [];
+  if ([10, 25, 50, 100].includes(n) || (n > 100 && n % 50 === 0)) {
+    out.push({ title: `🏆 Workout #${n}!`, text: n === 10 ? "Ten workouts in. This is where it turns into a habit." : `That's ${n} workouts since day one. Keep stacking them.` });
+  }
+  const before = totalLifted(workouts.slice(0, n - 1)).lb, after = totalLifted(workouts).lb;
+  const marks = [100000, 250000, 500000, 1000000];
+  for (let m = 2000000; m <= after; m += 1000000) marks.push(m);
+  const hit = marks.filter((m) => before < m && after >= m).pop();
+  if (hit) out.push({ title: `🏋️ ${hit >= 1000000 ? `${hit / 1000000} million` : hit.toLocaleString()} lb club!`, text: `You've lifted ${after.toLocaleString()} lb since day one.` });
+  return out;
+}
+
 function renderDone(id) {
   const workouts = store.workouts, profile = store.profile;
   const w = workouts.find((x) => x.id === id);
   if (!w) return go('#/today');
   const bests = JSON.parse(sessionStorage.getItem('cc:lastBests') || '[]').filter((b) => b.prev); // first-ever numbers are not "new bests"
+  const miles = milestonesFor(w, workouts);
   const wk = weekly(workouts, plannedDays());
   const mine = myPoints(), week = mine.weeks[mine.weeks.length - 1];
   const left = Math.max(1, Math.max(wk.planned, PTS.planMin) - week.real);
@@ -1070,9 +1127,10 @@ function renderDone(id) {
   sessionStorage.removeItem('cc:celebrate');
   if (party) setTimeout(celebrate, 650); // starts as the clouds clear
   mount([
-    h('img', { class: 'mascot' + (party ? ' pop-in' : ''), src: bests.length ? 'img/cloudman-best.png' : 'img/cloudman-flex.png', alt: bests.length ? 'Cloud man holding his belt overhead' : 'Cloud man flexing', style: 'max-width:46%;margin:4px auto 6px' }),
+    h('img', { class: 'mascot' + (party ? ' pop-in' : ''), src: bests.length || miles.length ? 'img/cloudman-best.webp' : 'img/cloudman-flex.webp', alt: bests.length || miles.length ? 'Cloud man holding his belt overhead' : 'Cloud man flexing', style: 'max-width:46%;margin:4px auto 6px' }),
     h('h1', { class: 'center' }, `Nice work, ${profile.name}!`),
     h('p', { class: 'center muted', style: 'margin-top:6px' }, `${w.dayName} saved.`),
+    miles.map((m) => h('div', { class: 'card center milestone', style: 'margin-top:14px' }, h('h2', { class: 'gold' }, m.title), h('p', { class: 'small muted', style: 'margin-top:6px' }, m.text))),
     pointsCard(w),
     h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
@@ -1166,7 +1224,7 @@ function renderProgress() {
         h('div', { class: 'grow' }, h('b', {}, EX[id].name),
           h('div', { class: 'small muted' }, `${fmtSet(latest)}${t.dir > 0 && prev ? `, up from ${fmtSet(prev)}` : t.dir < 0 && prev ? `, was ${fmtSet(prev)}` : ''}`)),
         sparkline(strengthLine(id, workouts).points, t.dir) || h('span', { class: 'muted' }, '›'));
-    })) : h('div', { class: 'card center stack' }, h('img', { class: 'mascot sm', src: 'img/cloudman-stand.png', alt: '' }), h('p', { class: 'muted' }, 'Finish your first workout and your lifts show up here.')),
+    })) : h('div', { class: 'card center stack' }, h('img', { class: 'mascot sm', src: 'img/cloudman-stand.webp', alt: '' }), h('p', { class: 'muted' }, 'Finish your first workout and your lifts show up here.')),
 
     h('div', { class: 'section-title' }, 'Workout history'),
     h('button', { class: 'btn block dashed', style: 'margin-bottom:12px', onclick: () => go('#/edit/new') }, '+ Add a workout you forgot'),
@@ -1334,7 +1392,7 @@ function relDay(iso) {
   return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : fmtDate(iso);
 }
 
-const crewArt = () => h('img', { class: 'crew-art', src: 'img/crew-handshake.png', alt: 'Two cloud men clasping hands in an epic arm-wrestle handshake' });
+const crewArt = () => h('img', { class: 'crew-art', src: 'img/crew-handshake.webp', alt: 'Two cloud men clasping hands in an epic arm-wrestle handshake' });
 
 function renderCrewJoin() {
   const name = h('input', { class: 'field', maxlength: 24, value: store.profile?.name || '', placeholder: 'Your name', 'aria-label': 'Your name' });
@@ -1745,7 +1803,7 @@ function renderCrew() {
   }
 
   const head = topbar('Cloud Crew');
-  head.append(h('img', { class: 'crew-top', src: 'img/crew-handshake.png', alt: '' }));
+  head.append(h('img', { class: 'crew-top', src: 'img/crew-handshake.webp', alt: '' }));
   mount([
     head,
     status, codeCard,
@@ -1777,7 +1835,7 @@ function renderMe() {
   mount([
     topbar('Me'),
     h('div', { class: 'card' },
-      h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.png', alt: '', style: 'width:64px' }), h('div', {}, h('h2', {}, p.name), h('p', { class: 'small muted' }, goalName))),
+      h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.webp', alt: '', style: 'width:64px' }), h('div', {}, h('h2', {}, p.name), h('p', { class: 'small muted' }, goalName))),
       h('ul', { class: 'exlist', style: 'margin-top:12px' },
         h('li', {}, h('span', {}, 'Days a week'), h('b', {}, p.daysPerWeek)),
         h('li', {}, h('span', {}, 'Minutes per workout'), h('b', {}, p.minutes)),
@@ -1799,7 +1857,7 @@ function renderMe() {
         h('li', {}, h('b', {}, 'Same main lifts for 8 weeks'), ' so your progress shows. Then a fresh plan.'),
         h('li', {}, h('b', {}, 'Built around you:'), ' your goal, your equipment, your minutes, and anything that hurts.'))),
     h('div', { class: 'card captain-tip' },
-      h('img', { src: 'img/cloudman-captain.png', alt: 'Cloud Captain' }),
+      h('img', { src: 'img/cloudman-captain.webp', alt: 'Cloud Captain' }),
       h('div', {},
         h('div', { class: 'captain-label' }, 'Cloud Captain tips'),
         h('p', {}, 'Cloud City tracks the workouts you do every week, so your progress is easy to see. It isn\'t the limit.'),
@@ -1835,6 +1893,8 @@ function renderMe() {
     window.history.replaceState(null, '', location.pathname + (store.profile && !store.crewMember ? '#/crew' : location.hash));
   }
 }
+// Ask the browser not to clear Cloud City's data when the phone runs low on space (Chrome decides quietly).
+if (store.profile) navigator.storage?.persisted?.().then((p) => p || navigator.storage.persist()).catch(() => {});
 window.addEventListener('hashchange', render);
 render();
 // Check the crew when the app opens or comes back to the front (new cheers, the Monday recap).
@@ -1852,7 +1912,7 @@ if (intro) {
     if (started) return; started = true;
     requestAnimationFrame(() => requestAnimationFrame(() => { intro.classList.add('go'); setTimeout(done, 6000); }));
   };
-  const pics = ['img/sky.jpg', ...[...intro.querySelectorAll('img')].map((i) => i.src)];
+  const pics = ['img/sky.webp', ...[...intro.querySelectorAll('img')].map((i) => i.src)];
   Promise.all(pics.map((src) => { const im = new Image(); im.src = src; return im.decode().catch(() => {}); })).then(go);
   setTimeout(go, 1500);
 }

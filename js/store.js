@@ -95,6 +95,9 @@ export const store = {
 
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },
+  // iPhone only: the home screen card can be put off a week at a time, never for good (ISO date).
+  get installHintSnooze() { return read('installHintSnooze', null); },
+  set installHintSnooze(v) { write('installHintSnooze', v); },
 
   // When the last backup file was saved, and when a skipped reminder may come back (ISO dates).
   get lastBackup() { return read('lastBackup', null); },
