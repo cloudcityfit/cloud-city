@@ -27,7 +27,7 @@ export function fmtSet(s) {
 }
 
 export function fmtW(w) {
-  return Number.isInteger(w) ? String(w) : String(Math.round(w * 10) / 10);
+  return Number.isInteger(w) ? String(w) : String(Math.round(w * 100) / 100);
 }
 
 // All entries for one exercise, oldest first.
@@ -52,7 +52,7 @@ function roundTo(w, inc) {
   return Math.max(inc, Math.round(w / inc) * inc);
 }
 
-// What the gray hint should say for this exercise today.
+// The tip shown above the set boxes. (The gray numbers in the boxes are last time's real numbers, not this suggestion.)
 // Returns { weight (suggested, may be null), kind: 'first'|'up'|'same'|'down'|'bw-up'|'maxed', text }
 export function suggestion(item, workouts, profile = {}) {
   const ex = EX[item.exId];

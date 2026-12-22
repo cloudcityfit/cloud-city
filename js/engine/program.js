@@ -36,6 +36,17 @@ export const SPLIT_NAMES = {
   1: 'Full body', 2: 'Full body', 3: 'Full body', 4: 'Upper / lower', 5: 'Upper / lower + full body', 6: 'Push / pull / legs',
 };
 
+// What a plan day is called: "Upper body A", "Lower body A", "Upper body B"... A letter only when the plan has two or more of that kind.
+// No "Day 3" numbers: the order carries over from week to week, so a number reads like the wrong day of this week.
+export function dayTitle(days, i) {
+  const focus = days[i].focus, same = days.filter((d) => d.focus === focus);
+  if (same.length < 2) return focus;
+  const letter = 'ABCDEF'[same.indexOf(days[i])];
+  return focus.includes(' (') ? focus.replace(' (', ` ${letter} (`) : `${focus} ${letter}`;
+}
+// Workouts saved before Dec 22, 2026 were named "Day 2 · Lower body".
+export const cleanDayName = (s) => String(s || 'Workout').replace(/^Day \d+ · /, '');
+
 // Minutes each set takes including rest. Big lifts need longer rest (about 2–3 min) to keep the next set strong.
 const MIN_PER_SET = { main: 4, c: 3, i: 2 };
 const WARMUP_MIN = 5;

@@ -3,6 +3,7 @@
 // the crew only ever gets short summaries (day, exercises, sets, new bests), never weights.
 import { store } from './store.js';
 import { newBests, weekly, weekKey, improvementThisWeek } from './engine/progress.js';
+import { cleanDayName } from './engine/program.js';
 import { weekPoints, planInWeek, logPlan, seedPlanLog } from './engine/points.js';
 
 export const HELPER_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
@@ -34,7 +35,7 @@ export function summaries(workouts, now = new Date()) {
   return sorted.filter((w) => w.date >= cutoff).map((w) => ({
     id: w.id,
     date: new Date(w.date).toISOString(),
-    title: (w.dayName || 'Workout').slice(0, 60),
+    title: cleanDayName(w.dayName).slice(0, 60),
     exercises: w.entries.length,
     sets: w.entries.reduce((n, e) => n + (e.reps || []).filter((r) => r > 0).length, 0),
     bests: newBests(w, sorted.filter((x) => x.date < w.date)).filter((b) => b.prev).length, // beat an earlier best, not a first try

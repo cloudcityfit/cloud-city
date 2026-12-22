@@ -104,7 +104,7 @@ export const CARDS = {
     if (p.daysPerWeek <= 3) paras.push('Full-body days hit every major muscle each session, so each muscle gets trained about twice a week or more, even on a short schedule.');
     else paras.push('Splitting upper and lower (or push, pull and legs) keeps each workout short while still training each muscle about twice a week.');
     paras.push('What matters most for muscle is the total number of hard sets each week. Spreading them over two or more sessions per muscle is an easy way to fit enough in without long workouts, and practicing a lift more often helps strength.');
-    paras.push('The days run in order (Day 1, Day 2, ...), so train whenever suits you.');
+    paras.push('The workouts run in order and carry over. If you miss one, it\'s first up next week, so no muscle gets skipped.');
     return { title: 'Why this weekly plan?', paras, refs: ['doseResponse', 'frequency', 'frequency2019'] };
   },
 
