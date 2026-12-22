@@ -1,13 +1,13 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
 import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
-import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES, dayTitle, cleanDayName } from './engine/program.js';
+import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, weeklySets, MUSCLE_NAMES, dayTitle, cleanDayName } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
 import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, pointsFrom, plannedDays, changePlan, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
-  suggestion, lastEntry, history, trend, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
-  improvementThisWeek, weekKey, strengthLine, totalLifted,
+  suggestion, lastEntry, history, change, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
+  improvementThisWeek, weekKey, strengthLine, totalLifted, workoutMinutes, minutesTrained,
 } from './engine/progress.js';
 import { PTS, countsAsWorkout } from './engine/points.js';
 
@@ -302,17 +302,33 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
   const mine = h('button', { class: 'btn block dashed', style: 'margin-top:12px', onclick: () => { close(); createExercise({ onDone: onPick }); } },
     '📷 Add a machine from your gym');
   const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, title), top, mine, h('div', { style: 'margin-top:12px' }, search), list,
-    h('p', { class: 'tiny muted', style: 'margin-top:14px' }, 'Only exercises your equipment allows. Add equipment under Me → Change setup.'));
+    h('p', { class: 'tiny muted', style: 'margin-top:14px' }, 'Only exercises your equipment allows. Add more under Me → My equipment.'));
   return close;
 }
 
-// Drag-to-reorder list. Mutates items in place; onRemove(i) shows a ✕ on each row.
-function reorderList(items, { onRemove, onChange } = {}) {
+// − 3 sets + : between 1 and 6 sets.
+const MAX_SETS = 6;
+function setStepper(it, onSets) {
+  const name = EX[it.exId]?.name || 'exercise', btn = (label, text, n) => h('button', { class: 'step-btn', 'aria-label': `${label} ${name}`, disabled: n < 1 || n > MAX_SETS, onclick: () => onSets(n) }, text);
+  return h('span', { class: 'stepper' }, btn('Take a set off', '−', it.sets - 1), h('span', {}, `${it.sets} set${it.sets === 1 ? '' : 's'}`), btn('Add a set to', '+', it.sets + 1));
+}
+// Changes the number of boxes on something being logged. Asks before dropping a set that has reps typed in it.
+function changeSets(it, n) {
+  if (it.reps.slice(n).some((r) => r !== '') && !confirm(`Take off set ${n + 1}? The reps you typed for it will be lost.`)) return false;
+  it.reps = Array.from({ length: n }, (_, i) => it.reps[i] ?? '');
+  it.sets = n;
+  return true;
+}
+
+// Drag-to-reorder list. Mutates items in place; onRemove(i) shows a ✕ on each row; sets adds the − 3 sets + control.
+function reorderList(items, { onRemove, onChange, sets = false } = {}) {
   const list = h('div', { class: 'rlist' });
   const draw = () => list.replaceChildren(...items.map((it, i) => {
     const grip = h('span', { class: 'grip', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
     const row = h('div', { class: 'rrow' }, grip,
-      h('div', { class: 'grow' }, h('div', { class: 'rname' }, EX[it.exId].name), h('div', { class: 'tiny muted' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)),
+      h('div', { class: 'grow' }, h('div', { class: 'rname' }, EX[it.exId].name),
+        sets ? h('div', { class: 'row small muted', style: 'margin-top:4px' }, setStepper(it, (n) => { it.sets = n; draw(); }), `${it.repLow}–${it.repHigh} reps`)
+          : h('div', { class: 'tiny muted' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)),
       onRemove ? h('button', { class: 'rx', 'aria-label': `Remove ${EX[it.exId].name}`, onclick: () => onRemove(i) }, '✕') : null);
     grip.addEventListener('pointerdown', (e) => drag(e, i, row, grip));
     return row;
@@ -405,11 +421,11 @@ function editPlanDay(dayIdx) {
   const items = day.items.map((x) => ({ ...x }));
   const empty = h('p', { class: 'small muted', style: 'margin-top:12px' }, 'No exercises yet. Tap + Add exercise.');
   const sync = () => { empty.hidden = items.length > 0; };
-  const list = reorderList(items, { onRemove: (i) => { items.splice(i, 1); list.redraw(); sync(); } });
+  const list = reorderList(items, { sets: true, onRemove: (i) => { items.splice(i, 1); list.redraw(); sync(); } });
   sync();
   const close = openSheet({ closeLabel: null },
     h('h2', {}, `Edit ${dayTitle(prog.days, dayIdx)}`),
-    h('p', { class: 'small muted', style: 'margin-top:4px' }, 'Drag ☰ to change the order. ✕ removes an exercise.'),
+    h('p', { class: 'small muted', style: 'margin-top:4px' }, 'Drag ☰ to change the order. − and + change the sets. ✕ removes an exercise.'),
     list, empty,
     h('button', { class: 'btn block dashed', style: 'margin-top:12px', onclick: () => pickExercise({ exclude: items.map((x) => x.exId),
       onPick: (exId) => { items.push(newItem(exId, prog.goal)); list.redraw(); sync(); } }) }, '+ Add exercise'),
@@ -510,6 +526,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- router ----------
 function render() {
   if (!location.hash.startsWith('#/edit/')) editing = null;
+  if (location.hash !== '#/equipment') gear = null;
   document.querySelectorAll('.sheet-bg').forEach((s) => s.remove());
   const [, route, param] = (location.hash || '#/today').split('/');
   if (!store.profile || !store.program) {
@@ -521,6 +538,7 @@ function render() {
   }
   switch (route) {
     case 'setup': return renderSetup();
+    case 'equipment': return renderEquipment();
     case 'plan': return renderPlan(param === 'new');
     case 'workout': return renderWorkout();
     case 'done': return renderDone(param);
@@ -588,6 +606,8 @@ function renderSetup() {
       h('img', { class: 'mascot', src: 'img/cloudman-flex.webp', alt: 'Cloud City mascot flexing', style: 'max-width:62%;margin:8px auto 18px' }),
       h('h1', { class: 'center' }, s.editing ? 'Change your setup' : 'Welcome to Cloud City'),
       h('p', { class: 'muted center', style: 'margin:8px 0 22px' }, s.editing ? 'Changing your setup builds a fresh 8-week program. Your history stays.' : 'A few quick taps and your program is ready.'),
+      s.editing && store.workouts.length ? h('div', { class: 'card row between', style: 'margin-bottom:18px' }, h('span', { class: 'small muted' }, 'Only the equipment changed? Keep your plan.'),
+        h('button', { class: 'btn small', style: 'white-space:nowrap;flex:none', onclick: () => { setupState = null; go('#/equipment'); } }, 'My equipment')) : null,
       h('label', { class: 'small muted' }, "What's your name?"), h('div', { style: 'margin-top:8px' }, input),
       h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, btn)),
     ];
@@ -618,28 +638,83 @@ function renderSetup() {
       h('p', { class: 'small muted', style: 'margin-top:16px' }, 'Real pain or an injury? Check with a doctor or physio before training through it.'),
       nextBtn(true, d.avoid.length ? 'Next' : "Let's go!")];
   } else if (s.step === 5) {
-    const has = (id) => d.equipment.includes(id);
-    const toggle = (id) => { d.equipment = has(id) ? d.equipment.filter((x) => x !== id) : [...d.equipment, id]; renderSetup(); };
-    const preset = (ids) => { d.equipment = ids; renderSetup(); };
     body = [...head('What equipment do you have?', 'Tap everything at your gym.'),
-      h('div', { class: 'row', style: 'margin:18px 0 10px;flex-wrap:wrap;gap:8px' },
-        h('button', { class: 'btn small', onclick: () => preset(EQUIPMENT.map((e) => e.id)) }, 'Full gym'),
-        h('button', { class: 'btn small', onclick: () => preset(['dumbbells', 'bench', 'inclineBench']) }, 'Dumbbells + bench'),
-        h('button', { class: 'btn small ghost', onclick: () => preset([]) }, 'Clear')),
-      h('div', { class: 'chips' }, EQUIPMENT.map((e) => h('button', { class: 'chip', 'aria-pressed': String(has(e.id)), onclick: () => toggle(e.id) }, e.name))),
-      has('dumbbells') ? h('div', { style: 'margin-top:18px' }, h('label', { class: 'small muted' }, 'Heaviest dumbbell (lb, optional)'),
-        h('input', { class: 'field', style: 'margin-top:8px', inputmode: 'numeric', placeholder: 'e.g. 50', value: d.dumbbellMax || '',
-          oninput: (e) => { d.dumbbellMax = e.target.value.replace(/\D/g, ''); } })) : null,
+      equipmentPicker(d, renderSetup),
       h('p', { class: 'small muted', style: 'margin-top:16px' }, 'No equipment at all? That works too: you get a bodyweight plan.'),
-      // Without anything to pull on, the back and biceps get no work. Say so, and name the cheap fixes.
-      [...SLOTS.hpull.list, ...SLOTS.vpull.list].some((id) => EX[id].needs.every(has)) ? null
-        : h('p', { class: 'small', style: 'margin-top:8px;color:var(--accent)' }, 'Heads up: nothing here trains your back. Resistance bands (about $20) or a sturdy table for rows fixes that.'),
+      noBackWarning(d),
       h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: finishSetup }, 'Build my program')))];
   }
   mount(body, { view: 'setup-' + s.step });
 }
 
+// The equipment buttons, shared by setup and Me → My equipment. d holds { equipment, dumbbellMax }; redraw shows a tap.
+function equipmentPicker(d, redraw) {
+  const has = (id) => d.equipment.includes(id);
+  const set = (ids) => { d.equipment = ids; redraw(); };
+  return [
+    h('div', { class: 'row', style: 'margin:18px 0 10px;flex-wrap:wrap;gap:8px' },
+      h('button', { class: 'btn small', onclick: () => set(EQUIPMENT.map((e) => e.id)) }, 'Full gym'),
+      h('button', { class: 'btn small', onclick: () => set(['dumbbells', 'bench', 'inclineBench']) }, 'Dumbbells + bench'),
+      h('button', { class: 'btn small ghost', onclick: () => set([]) }, 'Clear')),
+    h('div', { class: 'chips' }, EQUIPMENT.map((e) => h('button', { class: 'chip', 'aria-pressed': String(has(e.id)),
+      onclick: () => set(has(e.id) ? d.equipment.filter((x) => x !== e.id) : [...d.equipment, e.id]) }, e.name))),
+    has('dumbbells') ? h('div', { style: 'margin-top:18px' }, h('label', { class: 'small muted' }, 'Heaviest dumbbell (lb, optional)'),
+      h('input', { class: 'field', style: 'margin-top:8px', inputmode: 'numeric', 'aria-label': 'Heaviest dumbbell in pounds', placeholder: 'e.g. 50', value: d.dumbbellMax || '',
+        oninput: (e) => { d.dumbbellMax = e.target.value.replace(/\D/g, ''); } })) : null,
+  ];
+}
+
+// Without anything to pull on, the back and biceps get no work. Say so, and name the cheap fixes.
+function noBackWarning(d) {
+  return [...SLOTS.hpull.list, ...SLOTS.vpull.list].some((id) => EX[id].needs.every((n) => d.equipment.includes(n))) ? null
+    : h('p', { class: 'small', style: 'margin-top:8px;color:var(--accent)' }, 'Heads up: nothing here trains your back. Resistance bands (about $20) or a sturdy table for rows fixes that.');
+}
+
+// ---------- my equipment ----------
+// Changes the equipment list only. The plan, its edits, the week count and a workout in progress all stay.
+let gear = null; // { equipment, dumbbellMax } while the screen is open
+function renderEquipment() {
+  const p = store.profile;
+  if (!gear) gear = { equipment: [...p.equipment], dumbbellMax: p.dumbbellMax || '' };
+  const d = gear;
+  const snap = (x) => JSON.stringify([[...x.equipment].sort(), Number(x.dumbbellMax) || 0]);
+  const save = () => {
+    const next = { ...p, equipment: d.equipment, dumbbellMax: d.dumbbellMax ? Number(d.dumbbellMax) : null };
+    const opened = EXERCISES.filter((ex) => !ex.hidden && isAvailable(ex, next) && !isAvailable(ex, p)).length;
+    const lost = (it) => isAvailable(EX[it.exId], p) && !isAvailable(EX[it.exId], next); // in the plan, but needs something just taken off the list
+    const gone = [...new Set(store.program.days.flatMap((day) => day.items.filter(lost).map((it) => EX[it.exId].name)))];
+    store.profile = next;
+    const done = (msg) => { toast(msg); go('#/me'); };
+    if (!gone.length) return done(opened ? `Saved. ${opened} more exercise${opened === 1 ? '' : 's'} to pick from` : 'Equipment saved');
+    const swapAll = () => {
+      const prog = store.program;
+      let stuck = 0;
+      prog.days.forEach((day) => day.items.forEach((it, i) => {
+        if (!lost(it)) return;
+        const opt = swapOptions(it, next, day.items)[0];
+        if (opt) day.items[i] = swapItem(it, opt.id, prog.goal); else stuck++;
+      }));
+      store.program = prog; close();
+      done(stuck ? `Swapped what I could. ${stuck} had no match` : 'Plan updated for your equipment');
+    };
+    const close = openSheet({ closeLabel: null }, h('h2', {}, 'Your plan uses something you took off'),
+      h('p', { class: 'small muted', style: 'margin-top:6px' }, `${gone.join(', ')}. Swap ${gone.length === 1 ? 'it for an exercise that trains' : 'them for exercises that train'} the same muscles with what you have?`),
+      h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: swapAll }, gone.length === 1 ? 'Swap it for me' : 'Swap them for me'),
+      h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); done('Equipment saved. Plan left as it is'); } }, 'Leave my plan alone'));
+  };
+  mount([
+    topbar('My equipment', () => { if (snap(d) === snap(p) || confirm('Leave without saving?')) go('#/me'); }),
+    h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Tap everything at your gym. Your plan stays the same, and anything new shows up under 🔁 Swap and + Add exercise.'),
+    equipmentPicker(d, renderEquipment),
+    noBackWarning(d),
+    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: save }, 'Save equipment'))),
+  ]);
+}
+
 function finishSetup() {
+  // Rebuilding replaces the plan, so say so first. Someone still in their very first setup has nothing to lose.
+  if (store.program && (store.workouts.length || store.draft)
+    && !confirm(`Build a new program? It replaces your current plan, including changes you made to it.${store.draft ? ' Your workout in progress will be thrown away.' : ''} Your history stays.`)) return;
   const d = setupState.data;
   const profile = { name: d.name.trim(), daysPerWeek: d.daysPerWeek, minutes: d.minutes, goal: d.goal, avoid: d.avoid, equipment: d.equipment, dumbbellMax: d.dumbbellMax ? Number(d.dumbbellMax) : null };
   store.profile = profile;
@@ -656,24 +731,56 @@ function renderPlan(isNew) {
   const week = programWeek(p);
   const goalName = GOALS.find((g) => g.id === p.goal)?.name;
   mount([
-    topbar(isNew ? 'Your program' : 'My plan', isNew ? () => (sessionStorage.getItem('cc:fromSetup') ? window.history.back() : go('#/setup/5')) : '#/me'),
+    topbar(isNew ? 'Your program' : 'My plan', isNew ? () => (sessionStorage.getItem('cc:fromSetup') ? window.history.back() : go('#/today')) : '#/me'),
     isNew ? h('div', { class: 'hello', style: 'margin-bottom:16px' }, h('img', { src: 'img/cloudman-stand.webp', alt: '' }),
       h('div', {}, h('h2', {}, `Ready, ${profile.name}!`), h('p', { class: 'muted small' }, 'Built from your answers and today\'s best research. Tap a cloud to see why.'))) : null,
     h('div', { class: 'card stack' },
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Plan'), h('b', {}, `${p.daysPerWeek} day${p.daysPerWeek > 1 ? 's' : ''} a week · ${p.split}`)), whyButton(['split'], ctxFor())),
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Each workout'), h('b', {}, `About ${p.minutes} minutes`)), whyButton(['time'], ctxFor())),
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Goal'), h('b', {}, goalName)), whyButton(['goal'], ctxFor())),
-      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Program length'), h('b', {}, isNew ? '8 weeks' : `Week ${week} of 8`)), whyButton(['programLength'], ctxFor()))),
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Program length'), h('b', {}, isNew ? '8 weeks' : week > 8 ? '8 weeks done 🎉' : `Week ${week} of 8`)), whyButton(['programLength'], ctxFor())),
+      !isNew && week > 8 ? h('button', { class: 'btn primary block', onclick: () => newRoutine() }, 'Get a new routine') : null),
+    isNew ? null : setsCard(p),
     p.days.map((d, di) => h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('div', {}, h('h3', {}, dayTitle(p.days, di)), h('span', { class: 'small muted' }, `~${estimateMinutes(d)} min`)),
         h('button', { class: 'btn small', onclick: () => editPlanDay(di) }, '✎ Edit')),
       h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))))),
+    isNew ? setsCard(p) : null,
     !isNew && store.pastPrograms.length ? [h('div', { class: 'section-title' }, 'Past routines'),
       h('p', { class: 'small muted', style: 'margin:-4px 0 8px' }, 'Tap one to look at it or switch back to it.'),
       store.pastPrograms.map((pp) => h('button', { class: 'opt', onclick: () => showPastProgram(pp) }, programLabel(pp),
         h('div', { class: 'small muted' }, `${GOALS.find((g) => g.id === pp.goal)?.name || ''} · ${fmtDate(pp.startedAt || pp.createdAt, { month: 'short', day: 'numeric' })} – ${fmtDate(pp.endedAt, { month: 'short', day: 'numeric' })}`)))] : null,
     isNew ? h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => { sessionStorage.removeItem('cc:fromSetup'); sessionStorage.removeItem('cc:setup'); setupState = null; go('#/today'); } }, "Let's lift"))) : null,
   ], { tabs: isNew ? null : 'me' });
+}
+
+// Hard sets each muscle really gets in one round of this plan, against the target of about 10. Helper muscles count half.
+function setsCard(p) {
+  const sets = weeklySets(p), all = Object.keys(MUSCLE_NAMES), cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const got = all.filter((m) => sets[m] > 0).sort((a, b) => sets[b] - sets[a]), none = all.filter((m) => !sets[m]);
+  return h('div', { class: 'card' },
+    h('div', { class: 'row between' }, h('h3', {}, 'Your hard sets a week'), h('span', { class: 'small muted' }, 'Target: about 10')),
+    h('ul', { class: 'setbars' }, got.map((m) => h('li', {}, h('span', {}, cap(MUSCLE_NAMES[m])),
+      h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, sets[m] * 10)}%` })), h('b', {}, fmtSets(sets[m]))))),
+    h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Fewer sets still build muscle, just slower. Longer workouts or another day add more. A lift that only helps a muscle counts as half.'),
+    none.length ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `No direct work yet: ${none.map((m) => MUSCLE_NAMES[m]).join(', ')}. Add some with ✎ Edit.`) : null);
+}
+const fmtSets = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
+
+// Same goal, days and minutes, other exercises. The first big lift of each day stays unless it stalled.
+function newRoutine(stalled = []) {
+  const cur = store.program, next = buildProgram(store.profile, { prev: cur, stalled });
+  const list = (p) => JSON.stringify(p.days.map((d) => d.items.map((it) => it.exId)));
+  if (list(next) === list(cur)) {
+    const close = openSheet({ closeLabel: 'Not now' }, h('h2', {}, 'Nothing new to give you yet'),
+      h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Your plan already uses everything your equipment allows. Add equipment, and a new routine will have more to work with.'),
+      h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => { close(); go('#/equipment'); } }, 'My equipment'));
+    return;
+  }
+  if (!confirm(`Start a new routine? You keep ${stalled.length ? 'your other main lifts' : 'your main lifts'} and get new exercises around them.${store.draft ? ' Your workout in progress will be thrown away.' : ''} Your history and bests stay, and you can switch back anytime under My plan → Past routines.`)) return;
+  switchProgram(next);
+  sessionStorage.removeItem('cc:fromSetup'); // Back goes to Today, not into setup
+  go('#/plan/new');
 }
 
 // ---------- today ----------
@@ -779,10 +886,10 @@ function renderToday() {
   if (!snoozed && (week > 8 || stalled.length)) {
     offer = h('div', { class: 'card stack' },
       h('div', { class: 'row between' }, h('h3', {}, week > 8 ? `You finished 8 weeks! 🎉` : 'A lift has stopped moving'), whyButton(['programLength'], ctxFor())),
-      h('p', { class: 'small muted' }, week > 8 ? 'Want a fresh routine? It\'s your call. Your history and bests stay, and you can switch back anytime.'
+      h('p', { class: 'small muted' }, week > 8 ? 'Want a new routine? You keep your main lifts and get new exercises around them. You can switch back anytime.'
         : `${stalled.map((id) => EX[id].name).join(', ')} hasn't improved in about 3 weeks. Try 🔁 Swap on it, or start a fresh routine.`),
       h('div', { class: 'row' },
-        h('button', { class: 'btn small primary', onclick: () => { if (confirm('Start a fresh routine? Your history and bests stay. This one is saved under My plan → Past routines, so you can switch back anytime.')) { switchProgram(buildProgram(profile)); go('#/plan/new'); } } }, 'New routine'),
+        h('button', { class: 'btn small primary', onclick: () => newRoutine(stalled) }, 'New routine'),
         h('button', { class: 'btn small', onclick: () => { store.program = { ...program, offerSnoozedUntilWeek: week + (week > 8 ? 4 : 3) }; render(); } }, 'Keep my routine')));
   }
 
@@ -806,10 +913,11 @@ function renderToday() {
     h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('h2', {}, dayTitle(program.days, draft ? draft.dayIdx : nextIdx)),
         h('span', { class: 'small muted' }, `~${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min`)),
+      draft && !sameDay(draft.startedAt, new Date()) ? h('p', { class: 'small', style: 'margin-top:6px;color:var(--accent)' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
       h('button', { class: 'btn primary block', style: 'margin:12px 0 6px', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
       h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))),
       draft ? null : h('div', { class: 'center' }, h('button', { class: 'linkbtn', onclick: otherDays }, 'Do a different workout'))),
-    h('div', { class: 'center', style: 'margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => go('#/plan') }, `See my whole plan · week ${Math.min(week, 8)} of 8`)),
+    h('div', { class: 'center', style: 'margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => go('#/plan') }, `See my whole plan · ${week > 8 ? '8 weeks done' : `week ${week} of 8`}`)),
     isIOS ? installCard() : null,
     crewCards(),
     rest.urgent ? null : restPassCard(rest),
@@ -818,6 +926,9 @@ function renderToday() {
     isIOS ? null : installCard(),
   ], { tabs: 'today' });
 }
+
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const longDay = (d) => fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' }); // "Sunday, Dec 20"
 
 function startWorkout(dayIdx) {
   removeMode = false;
@@ -852,6 +963,7 @@ function renderWorkout() {
   const program = store.program, profile = store.profile, workouts = store.workouts;
   const day = program.days[draft.dayIdx];
   const save = () => { store.draft = draft; };
+  const touch = () => { draft.lastAt = new Date().toISOString(); save(); }; // when the last number was typed, for the workout time
 
   const pickOverlay = (ex, idx) => (removeMode ? h('button', { class: 'ex-pick', 'aria-label': `Remove ${ex.name}`, onclick: () => openRemove(idx) }, h('span', {}, '✕ Remove')) : null);
 
@@ -915,15 +1027,15 @@ function renderWorkout() {
     const repInputs = it.reps.map((r, si) => h('div', { class: 'cell' }, h('label', {}, `Set ${si + 1}`),
       h('input', { inputmode: 'numeric', pattern: '[0-9]*', 'aria-label': `${ex.name} set ${si + 1} reps`, value: r,
         placeholder: lastReps[si] ? String(lastReps[si]) : '', maxlength: 3,
-        oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, ''); it.reps[si] = e.target.value; save(); markDone(); } })));
+        oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, ''); it.reps[si] = e.target.value; touch(); markDone(); } })));
     const weightInput = h('input', { inputmode: 'decimal', 'aria-label': `${ex.name} weight`, value: it.weight, placeholder: weightPh, maxlength: 5,
-      oninput: (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, ''); it.weight = e.target.value; e.target.classList.remove('error'); save(); } });
+      oninput: (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, ''); it.weight = e.target.value; e.target.classList.remove('error'); touch(); } });
 
     const notes = notesBlock(ex);
     el.append(...[
       h('div', { class: 'row between' }, ex.photo ? h('button', { class: 'ex-thumb', 'aria-label': `Photo of ${ex.name}`, onclick: () => showPhoto(ex) }, h('img', { src: ex.photo, alt: '' })) : null,
         h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
-        h('div', { class: 'ex-target' }, `${it.sets} sets · ${it.repLow}–${it.repHigh} reps`)),
+        h('div', { class: 'ex-target' }, setStepper(it, (n) => { if (changeSets(it, n)) { save(); renderWorkout(); } }), `${it.repLow}–${it.repHigh} reps`)),
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
       last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb` : ' reps'}`)) : null, // same order as the boxes below: sets, then lb. – = a skipped set
       h('div', { class: hintCls }, sug.text),
@@ -955,7 +1067,7 @@ function renderWorkout() {
       save(); close(); renderWorkout();
     };
     if (!opts.length) {
-      close = sheet(h('h2', {}, 'No swaps available'), h('p', { class: 'muted', style: 'margin-top:8px' }, 'Nothing else in your equipment list trains the same muscles. Add equipment under Me → Change setup.'));
+      close = sheet(h('h2', {}, 'No swaps available'), h('p', { class: 'muted', style: 'margin-top:8px' }, 'Nothing else in your equipment list trains the same muscles. Add more under Me → My equipment.'));
       return;
     }
     let keep = false;
@@ -1027,8 +1139,22 @@ function renderWorkout() {
       if (confirm('Nothing logged yet. Throw this workout away?')) { store.draft = null; go('#/today'); }
       return;
     }
-    const before = store.workouts;
-    const workout = { id: uid(), date: new Date().toISOString(), startedAt: draft.startedAt, dayIdx: draft.dayIdx, dayName: dayTitle(program.days, draft.dayIdx), entries };
+    // Started on another day (forgot to tap Finish, or trained past midnight): ask which day it belongs to.
+    if (!sameDay(draft.startedAt, new Date())) {
+      const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Which day was this workout?'),
+        h('p', { class: 'small muted', style: 'margin-top:6px' }, 'You started it on another day. Pick the right one so your streak and points land in the right week.'),
+        h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => { close(); saveFinished(entries, new Date(draft.startedAt)); } }, longDay(draft.startedAt)),
+        h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); saveFinished(entries, new Date()); } }, `Today, ${longDay(new Date())}`));
+      return;
+    }
+    saveFinished(entries, new Date());
+  };
+
+  const saveFinished = (entries, when) => {
+    const date = when.toISOString(), before = store.workouts.filter((w) => w.date < date);
+    const workout = { id: uid(), date, startedAt: draft.startedAt, dayIdx: draft.dayIdx, dayName: dayTitle(program.days, draft.dayIdx), entries };
+    const minutes = minutesTrained(draft.startedAt, draft.lastAt);
+    if (minutes) workout.minutes = minutes;
     store.addWorkout(workout);
     store.nextDay = (draft.dayIdx + 1) % program.days.length;
     store.draft = null;
@@ -1064,10 +1190,10 @@ let finishSync = null; // { id, done }: the crew sync started when that workout 
 function pointsCard(w) {
   const pts = pointsFrom(w.id);
   const rows = [['🏋️ Workout', pts.work], ['✅ Hit your weekly plan', pts.plan], ['⭐ New bests', pts.bests], ['🔥 Streak bonus', pts.streak]].filter(([, n]) => n > 0);
-  const sameDay = store.workouts.some((x) => x.id !== w.id && countsAsWorkout(x) && new Date(x.date).toDateString() === new Date(w.date).toDateString());
+  const twice = store.workouts.some((x) => x.id !== w.id && countsAsWorkout(x) && sameDay(x.date, w.date));
   const why = !countsAsWorkout(w) ? `A workout needs at least ${PTS.minExercises} exercises and ${PTS.minSets} sets to score.`
-    : sameDay ? 'You already scored today. One workout a day counts.'
-    : `You already scored ${PTS.workoutsCounted} workouts this week. That's the max.`;
+    : twice ? `You already scored ${sameDay(w.date, new Date()) ? 'today' : 'that day'}. One workout a day counts.`
+    : `You already scored ${PTS.workoutsCounted} workouts ${weekKey(w.date) === weekKey(new Date()) ? 'this' : 'that'} week. That's the max.`;
   if (!pts.total) return h('div', { class: 'card', style: 'margin-top:14px' }, h('b', {}, 'No points this time'), h('p', { class: 'small muted', style: 'margin-top:6px' }, why));
   return h('div', { class: 'card center points-card', style: 'margin-top:14px' },
     h('div', { class: 'big-num gold' }, `+${pts.total}`), h('div', { class: 'small muted' }, pts.total === 1 ? 'point' : 'points'),
@@ -1120,6 +1246,7 @@ function renderDone(id) {
   const miles = milestonesFor(w, workouts);
   const wk = weekly(workouts, plannedDays());
   const mine = myPoints(), week = mine.weeks[mine.weeks.length - 1];
+  const past = mine.weeks.find((x) => x.week === weekKey(w.date) && x !== week); // finished late: it belongs to an earlier week
   const left = Math.max(1, Math.max(wk.planned, PTS.planMin) - week.real);
   const streakLine = week.hit ? `Week complete! 🔥 ${mine.streak}-week streak`
     : `${left} more workout${left === 1 ? '' : 's'} this week ${left === 1 && !mine.streak ? 'starts' : mine.streak ? (left === 1 ? 'keeps' : 'keep') : 'start'} ${mine.streak ? `your 🔥 ${mine.streak}-week streak going` : 'a 🔥 streak'}.`;
@@ -1130,8 +1257,12 @@ function renderDone(id) {
     h('img', { class: 'mascot' + (party ? ' pop-in' : ''), src: bests.length || miles.length ? 'img/cloudman-best.webp' : 'img/cloudman-flex.webp', alt: bests.length || miles.length ? 'Cloud man holding his belt overhead' : 'Cloud man flexing', style: 'max-width:46%;margin:4px auto 6px' }),
     h('h1', { class: 'center' }, `Nice work, ${profile.name}!`),
     h('p', { class: 'center muted', style: 'margin-top:6px' }, `${cleanDayName(w.dayName)} saved.`),
+    workoutMinutes(w) ? h('p', { class: 'center', style: 'margin-top:4px;font-weight:700' }, `⏱️ ${timeText(workoutMinutes(w))}`) : null,
     miles.map((m) => h('div', { class: 'card center milestone', style: 'margin-top:14px' }, h('h2', { class: 'gold' }, m.title), h('p', { class: 'small muted', style: 'margin-top:6px' }, m.text))),
     pointsCard(w),
+    past ? h('div', { class: 'card' }, h('b', {}, `Week of ${fmtDate(past.week + 'T12:00', { month: 'short', day: 'numeric' })}`),
+      h('p', { class: 'small', style: 'margin-top:8px;color:' + (past.hit ? 'var(--up)' : 'var(--muted)') },
+        past.hit ? `Plan complete that week! 🔥 ${mine.streak}-week streak` : `Saved to ${longDay(w.date)}. ${past.real} workout${past.real === 1 ? '' : 's'} counted that week.`)) : null,
     h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
       h('p', { class: 'small', style: 'margin-top:8px;color:' + (week.hit ? 'var(--up)' : 'var(--muted)') }, streakLine)),
@@ -1192,18 +1323,9 @@ function totalCard(workouts) {
     h('div', { class: 'small muted' }, `${wk[k] ? `${wk[k].toLocaleString()} ${unit} this week` : 'Nothing yet this week'} · ${workouts.length} workout${workouts.length === 1 ? '' : 's'}`));
 }
 
-// What changed since the session before, in words: "+10 lb", "+2 reps", "same" or "new".
 function changeTag(exId, workouts) {
-  const hist = history(exId, workouts), t = trend(exId, workouts);
-  const a = hist[hist.length - 2]?.best, b = hist[hist.length - 1]?.best;
-  let text = 'new';
-  if (a && b) {
-    const dw = b.weight - a.weight, dr = b.reps - a.reps;
-    const sign = (n) => (n > 0 ? '+' : '−') + fmtW(Math.abs(n));
-    text = dw ? `${sign(dw)} lb` : dr ? `${sign(dr)} rep${Math.abs(dr) === 1 ? '' : 's'}` : 'same';
-  }
-  const cls = !a ? 'flat' : t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : 'flat';
-  return h('span', { class: 'chg ' + cls, title: 'Change since last time' }, text);
+  const c = change(exId, workouts);
+  return h('span', { class: 'chg ' + (c.dir > 0 ? 'up' : c.dir < 0 ? 'down' : 'flat'), title: 'Change since last time' }, c.text);
 }
 
 function renderProgress() {
@@ -1218,7 +1340,7 @@ function renderProgress() {
     lifts.length ? h('div', { class: 'section-title' }, 'Your lifts') : null,
     lifts.length ? h('div', { class: 'card lifts' }, lifts.map((id) => {
       const hist = history(id, workouts);
-      const t = trend(id, workouts);
+      const t = change(id, workouts);
       const latest = hist[hist.length - 1]?.best, prev = hist[hist.length - 2]?.best;
       return h('button', { class: 'lift', onclick: () => go('#/progress/' + id) }, changeTag(id, workouts),
         h('div', { class: 'grow' }, h('b', {}, EX[id].name),
@@ -1228,11 +1350,46 @@ function renderProgress() {
 
     h('div', { class: 'section-title' }, 'Workout history'),
     h('button', { class: 'btn block dashed', style: 'margin-bottom:12px', onclick: () => go('#/edit/new') }, '+ Add a workout you forgot'),
-    workouts.length ? [
-      h('div', { class: 'card' }, [...workouts].reverse().map((w) => h('button', { class: 'lift', onclick: () => go('#/log/' + w.id) },
-        h('div', { class: 'grow' }, h('b', {}, fmtDate(w.date)), h('div', { class: 'small muted' }, `${cleanDayName(w.dayName)} · ${w.entries.length} exercise${w.entries.length === 1 ? '' : 's'}`)),
-        h('span', { class: 'muted' }, '›'))))] : null,
+    workouts.length ? historyMonth(workouts) : null,
   ], { tabs: 'progress' });
+}
+
+const timeText = (m) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
+
+// Workout history one month at a time: a gold cloud on every day you trained, and that month's workouts listed under it.
+let calMonth = null; // the month on screen as [year, month]; null = this month
+function historyMonth(workouts) {
+  const now = new Date(), key = (y, m) => y * 12 + m;
+  const first = new Date(workouts[0].date), min = key(first.getFullYear(), first.getMonth()), max = key(now.getFullYear(), now.getMonth());
+  const at = Math.max(min, Math.min(max, calMonth ? key(...calMonth) : max)), y = Math.floor(at / 12), m = at % 12;
+  const move = (d) => { calMonth = [Math.floor((at + d) / 12), (at + d) % 12]; renderProgress(); };
+  const mine = workouts.filter((w) => { const d = new Date(w.date); return d.getFullYear() === y && d.getMonth() === m; });
+  const on = {};
+  for (const w of mine) (on[new Date(w.date).getDate()] ||= []).push(w);
+  const open = (list) => { // two workouts in one day: ask which
+    if (list.length === 1) return go('#/log/' + list[0].id);
+    sheet(h('h2', {}, longDay(list[0].date)), list.map((w) => h('button', { class: 'opt', onclick: () => go('#/log/' + w.id) }, cleanDayName(w.dayName))));
+  };
+  const blanks = (new Date(y, m, 1).getDay() + 6) % 7, count = new Date(y, m + 1, 0).getDate(); // weeks start Monday, like everywhere else
+  const day = (d) => {
+    const today = at === max && d === now.getDate();
+    return on[d] ? h('button', { class: 'cal-day on' + (today ? ' today' : ''), 'aria-label': `${longDay(new Date(y, m, d))}, trained. Open it.`, onclick: () => open(on[d]) }, h('span', {}, d))
+      : h('span', { class: 'cal-day' + (today ? ' today' : '') }, h('span', {}, d));
+  };
+  return [
+    h('div', { class: 'card' },
+      h('div', { class: 'row between' },
+        h('button', { class: 'cal-nav', 'aria-label': 'Month before', disabled: at <= min, onclick: () => move(-1) }, '‹'),
+        h('div', { class: 'center' }, h('b', {}, fmtDate(new Date(y, m, 1), { month: 'long', year: 'numeric' })),
+          h('div', { class: 'small muted' }, mine.length ? `${mine.length} workout${mine.length === 1 ? '' : 's'}` : 'No workouts')),
+        h('button', { class: 'cal-nav', 'aria-label': 'Month after', disabled: at >= max, onclick: () => move(1) }, '›')),
+      h('div', { class: 'cal' }, ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => h('span', { class: 'cal-head', 'aria-hidden': 'true' }, d)),
+        Array.from({ length: blanks }, () => h('span')), Array.from({ length: count }, (_, i) => day(i + 1)))),
+    mine.length ? h('div', { class: 'card' }, [...mine].reverse().map((w) => h('button', { class: 'lift', onclick: () => go('#/log/' + w.id) },
+      h('div', { class: 'grow' }, h('b', {}, fmtDate(w.date)), h('div', { class: 'small muted' },
+        `${cleanDayName(w.dayName)} · ${w.entries.length} exercise${w.entries.length === 1 ? '' : 's'}${workoutMinutes(w) ? ` · ${workoutMinutes(w)} min` : ''}`)),
+      h('span', { class: 'muted' }, '›')))) : null,
+  ];
 }
 
 function renderLift(exId) {
@@ -1278,7 +1435,7 @@ function renderLog(id) {
   if (!w) return go('#/progress');
   mount([
     topbar(fmtDate(w.date, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }), '#/progress'),
-    h('p', { class: 'muted', style: 'margin:-8px 0 14px' }, cleanDayName(w.dayName)),
+    h('p', { class: 'muted', style: 'margin:-8px 0 14px' }, cleanDayName(w.dayName) + (workoutMinutes(w) ? ` · ${timeText(workoutMinutes(w))}` : '')),
     h('div', { class: 'card' }, w.entries.map((e) => h('div', { class: 'histrow' }, h('b', {}, EX[e.exId]?.name || e.exId),
       h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
     h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => go('#/edit/' + id) }, 'Edit this workout'),
@@ -1326,6 +1483,7 @@ function renderEdit(param) {
     return h('div', { class: 'ex', id: 'ed-' + idx },
       h('div', { class: 'row between' }, h('div', { class: 'ex-name grow' }, ex.name),
         h('button', { class: 'linkbtn small', style: 'color:var(--down)', 'aria-label': `Remove ${ex.name}`, onclick: () => { ed.items.splice(idx, 1); renderEdit(param); } }, 'Remove')),
+      h('div', { class: 'ex-target' }, setStepper({ ...it, sets: it.reps.length }, (n) => { if (changeSets(it, n)) renderEdit(param); })),
       h('div', { class: 'log' }, it.reps.map((r, si) => box(`Set ${si + 1}`, r, 'numeric', /\D/g, (v) => { it.reps[si] = v; })),
         ex.load === 'band' ? null : [h('div', { class: 'sep' }), box(ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb', it.weight, 'decimal', /[^0-9.]/g, (v) => { it.weight = v; })]));
   };
@@ -1843,23 +2001,25 @@ function renderMe() {
         h('li', {}, h('span', {}, 'Equipment'), h('b', {}, `${p.equipment.length} items`))),
       h('div', { class: 'row', style: 'margin-top:12px' },
         h('button', { class: 'btn small grow', onclick: () => go('#/plan') }, 'My plan'),
-        h('button', { class: 'btn small grow', onclick: () => { setupState = null; go('#/setup'); } }, 'Change setup'))),
-    h('div', { class: 'section-title' }, 'How your plan is made'),
-    h('div', { class: 'card how-plan' },
-      h('p', { class: 'small muted' }, 'Fixed rules from research, not AI guesses.'),
+        h('button', { class: 'btn small grow', onclick: () => go('#/equipment') }, 'My equipment')),
+      h('button', { class: 'btn small block', style: 'margin-top:10px', onclick: () => { setupState = null; go('#/setup'); } }, 'Change setup (builds a new plan)')),
+    h('div', { class: 'section-title' }, 'How it works'),
+    h('details', { class: 'card science how-plan' },
+      h('summary', {}, h('span', { class: 'grow' }, h('b', {}, 'How your plan is made'), h('span', { class: 'small muted sci-sub' }, 'Fixed rules from research, not AI guesses')), h('span', { class: 'sci-chev', 'aria-hidden': 'true' }, '▾')),
       h('ul', {},
         h('li', {}, h('b', {}, 'Big lifts first.'), ' Moves that work several muscles at once get the most done per minute.'),
-        h('li', {}, h('b', {}, 'About 10 hard sets per muscle a week.'), ' Enough to grow well without wasting time in the gym.'),
+        h('li', {}, h('b', {}, 'Aims for about 10 hard sets per muscle a week.'), ` Enough to grow well without wasting time in the gym. Short on days or minutes, you get fewer. Your plan right now: ${['chest', 'back', 'quads', 'hamstrings', 'shoulders', 'biceps', 'triceps'].map((m) => `${MUSCLE_NAMES[m]} ${fmtSets(weeklySets(store.program)[m] || 0)}`).join(', ')}. `,
+          h('button', { class: 'linkbtn', style: 'padding:0;font-size:inherit', onclick: () => go('#/plan') }, 'See every muscle')),
         h('li', {}, h('b', {}, 'Each muscle about twice a week'), ' when your days allow.'),
         h('li', {}, h('b', {}, 'Lower back once a week, on its own.'), ' Deadlifts alone barely make it stronger.'),
         h('li', {}, h('b', {}, 'Stop 1–3 reps short of failure.'), ' Close enough to work, safe enough to repeat.'),
         h('li', {}, h('b', {}, 'Reps first, then weight.'), ' Hit the top of your rep range and the app tells you to go up.'),
-        h('li', {}, h('b', {}, 'Same main lifts for 8 weeks'), ' so your progress shows. Then a fresh plan.'),
+        h('li', {}, h('b', {}, 'Same main lifts for 8 weeks'), ' so your progress shows. Then you can get new exercises around them.'),
         h('li', {}, h('b', {}, 'Built around you:'), ' your goal, your equipment, your minutes, and anything that hurts.'))),
-    h('div', { class: 'card captain-tip' },
-      h('img', { src: 'img/cloudman-captain.webp', alt: 'Cloud Captain' }),
+    h('details', { class: 'card science captain-tip' },
+      h('summary', {}, h('img', { src: 'img/cloudman-captain.webp', alt: '' }),
+        h('span', { class: 'grow' }, h('span', { class: 'captain-label' }, 'Cloud Captain tips'), h('span', { class: 'small muted sci-sub' }, 'Extra work, and the lift you shouldn\'t skip')), h('span', { class: 'sci-chev', 'aria-hidden': 'true' }, '▾')),
       h('div', {},
-        h('div', { class: 'captain-label' }, 'Cloud Captain tips'),
         h('p', {}, 'Cloud City tracks the workouts you do every week, so your progress is easy to see. It isn\'t the limit.'),
         h('p', {}, 'Extra energy? Throw in a few more exercises. You don\'t have to log them. Sauna, cold plunge, a walk or a pickup game all count too, and none of it needs to go in the app.'),
         h('p', {}, h('b', {}, 'Don\'t skip your back extension.'), ' Charles Poliquin, the strength coach who trained Olympic medalists in many different sports, called a weak lower back the number one thing holding athletes back. It\'s the bridge between your upper and lower body. When it\'s weak, power leaks out on every big lift.'),

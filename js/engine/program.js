@@ -75,11 +75,28 @@ export function repRange(ex, goal, role) {
   return [8, 12];
 }
 
-function pick(slot, profile, usedToday, usedInProgram) {
+// A fresh routine (see freshFrom) must differ from the last one: same muscles, other exercises.
+// The first big lift of each day stays (dayMain), so its chart carries on, unless that lift has stalled.
+function pickFresh(options, slot, vary, dayMain, usedInProgram) {
+  if (dayMain) {
+    const main = options.find((ex) => ex.id === dayMain) || options.find((ex) => vary.keep.has(ex.id));
+    if (main) return main;
+  }
+  const unused = options.filter((ex) => !vary.old.has(ex.id));
+  // Someone lifting weights here shouldn't be handed a bodyweight move (or a hard pull-up) just for variety. Abs are fine either way.
+  const loaded = options.some((ex) => vary.old.has(ex.id) && ex.load !== 'bw') && !slot.startsWith('core');
+  const fresh = loaded ? unused.filter((ex) => ex.load !== 'bw') : unused;
+  const list = /2$/.test(slot) || slot === 'glute' ? [...fresh.filter((ex) => !usedInProgram.has(ex.id)), ...fresh] : fresh;
+  return list[0] || null; // null: nothing else fits, so the normal pick stands
+}
+
+function pick(slot, profile, usedToday, usedInProgram, vary, dayMain) {
   const s = SLOTS[slot];
   if (!s) return null;
   const options = s.list.map((id) => EX[id]).filter((ex) => ex && isAvailable(ex, profile) && !usedToday.has(ex.id));
   if (!options.length) return null;
+  const other = vary && pickFresh(options, slot, vary, dayMain, usedInProgram);
+  if (other) return other;
   // Second-string slots prefer something not already used elsewhere in the week, for a bit of variety.
   if (/2$/.test(slot) || slot === 'glute') {
     const fresh = options.find((ex) => !usedInProgram.has(ex.id));
@@ -96,7 +113,7 @@ export function estimateMinutes(day) {
   return minutesFor(day.items);
 }
 
-function buildDay(key, profile, usedInProgram) {
+function buildDay(key, profile, usedInProgram, vary, dayMain) {
   const t = DAY[key];
   const goal = profile.goal;
   const usedToday = new Set();
@@ -104,7 +121,7 @@ function buildDay(key, profile, usedInProgram) {
   let compounds = 0;
   for (let slot of t.slots) {
     if (slot === 'HINGE_MAIN') slot = goal === 'strength' ? 'hingeMain' : 'hinge';
-    const ex = pick(slot, profile, usedToday, usedInProgram);
+    const ex = pick(slot, profile, usedToday, usedInProgram, vary, candidates.length ? null : dayMain);
     if (!ex) continue;
     usedToday.add(ex.id);
     let role = ex.kind === 'i' ? 'iso' : 'compound';
@@ -155,7 +172,15 @@ function buildDay(key, profile, usedInProgram) {
   return { key, focus: t.focus, items };
 }
 
-export function buildProgram(profile) {
+// What a fresh routine is measured against: every exercise in the last one, and each day's first big lift to keep.
+function freshFrom(prev, stalled) {
+  const mains = prev.days.map((d) => d.items.find((it) => EX[it.exId]?.kind === 'c')?.exId);
+  return { old: new Set(prev.days.flatMap((d) => d.items.map((it) => it.exId))), mains, keep: new Set(mains.filter((id) => id && !stalled.includes(id))) };
+}
+
+// prev: the routine to move on from (leave it out for a standard plan). stalled: lifts that stopped improving, so they get replaced too.
+export function buildProgram(profile, { prev = null, stalled = [] } = {}) {
+  const vary = prev && freshFrom(prev, stalled);
   const days = Math.min(6, Math.max(1, profile.daysPerWeek | 0));
   const used = new Set();
   const program = {
@@ -164,7 +189,7 @@ export function buildProgram(profile) {
     minutes: profile.minutes,
     daysPerWeek: days,
     split: SPLIT_NAMES[days],
-    days: SPLITS[days].map((key) => buildDay(key, profile, used)),
+    days: SPLITS[days].map((key, i) => buildDay(key, profile, used, vary, vary && (vary.keep.has(vary.mains[i]) ? vary.mains[i] : null))),
   };
   program.days.forEach((d, i) => { d.name = 'Day ' + (i + 1); });
   return program;

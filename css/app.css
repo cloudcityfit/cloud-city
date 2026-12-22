@@ -339,8 +339,9 @@ button.lift { width: 100%; background: none; border: 0; border-top: 1px solid va
 .sci-chev { color: var(--muted); font-size: 18px; transition: transform .2s; }
 .science[open] .sci-chev { transform: rotate(180deg); }
 .sci-break { border: 0; border-top: 1px solid var(--line); margin: 16px 0 4px; }
-.captain-tip { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; border-color: rgba(242,193,78,.35); }
-.captain-tip img { width: 64px; height: auto; flex: none; }
+.captain-tip { margin-top: 12px; border-color: rgba(242,193,78,.35); }
+.captain-tip img { width: 56px; height: auto; flex: none; margin: -4px 0; }
+.captain-tip summary + div { margin-top: 12px; }
 .captain-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
 .captain-tip p { font-size: 14px; color: var(--muted); margin-top: 4px; }
 .captain-tip p + p { margin-top: 8px; }
@@ -425,3 +426,29 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .last-time { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin-top: 12px; padding: 9px 12px; border-left: 3px solid var(--accent); border-radius: 4px 10px 10px 4px; background: rgba(242,193,78,.10); }
 .last-time .lt-label { color: var(--accent); font-size: 14px; font-weight: 700; }
 .last-time b { color: #fff; font-size: 19px; font-weight: 800; }
+/* My plan: hard sets a week per muscle, a full bar = 10 */
+.setbars { list-style: none; margin: 10px 0 0; padding: 0; }
+.setbars li { display: grid; grid-template-columns: 104px 1fr 34px; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; }
+.setbars .bar { height: 8px; border-radius: 999px; background: #2a2a2a; overflow: hidden; }
+.setbars .bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.setbars b { text-align: right; }
+
+/* − 3 sets + */
+.stepper { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.step-btn { position: relative; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; }
+.step-btn::after { content: ''; position: absolute; inset: -7px -4px; } /* bigger to tap than it looks */
+.step-btn:disabled { opacity: .35; cursor: default; }
+.ex-target { margin-top: 6px; gap: 12px; }
+
+/* Progress: month calendar, a gold cloud on every day trained */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; margin-top: 12px; justify-items: center; }
+.cal-head { font-size: 12px; font-weight: 700; color: var(--muted); padding-bottom: 2px; }
+.cal-day { position: relative; display: grid; place-items: center; width: 44px; max-width: 100%; height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; }
+.cal-day span { position: relative; }
+.cal-day.on { color: var(--accent-ink); font-weight: 800; cursor: pointer; }
+.cal-day.on span { top: 3px; }
+.cal-day.on::before { content: ''; position: absolute; inset: 2px 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 2 39 23'%3E%3Cpath fill='%23f2c14e' d='M10 24a8 8 0 0 1-1.2-15.9A10 10 0 0 1 27.6 6.5 7.5 7.5 0 1 1 31 24z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.cal-day.today:not(.on) span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--accent); color: var(--text); }
+.cal-day.today.on::after { content: ''; position: absolute; bottom: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.cal-nav { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
+.cal-nav:disabled { opacity: .3; cursor: default; }

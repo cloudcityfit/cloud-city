@@ -118,14 +118,18 @@ export function totalLifted(workouts) {
   return { lb: Math.round(lb), reps };
 }
 
-// ▲ ▼ ▬ compared with the session before.
-export function trend(exId, workouts) {
+// What changed since the session before, in words: "+10 lb", "+2 reps", "same" or "new". dir: 1 better, -1 worse, 0 neither.
+// More weight always counts as better: the app itself says to go up and expect fewer reps at first.
+export function change(exId, workouts) {
   const h = history(exId, workouts);
-  if (h.length < 2) return { arrow: '•', dir: 0 };
-  const a = h[h.length - 2].best.score, b = h[h.length - 1].best.score;
-  if (b > a * 1.005) return { arrow: '▲', dir: 1 };
-  if (b < a * 0.995) return { arrow: '▼', dir: -1 };
-  return { arrow: '▬', dir: 0 };
+  if (h.length < 2) return { text: 'new', dir: 0 };
+  const a = h[h.length - 2].best, b = h[h.length - 1].best;
+  const dw = b.weight - a.weight, dr = b.reps - a.reps;
+  const lb = (n) => `${n > 0 ? '+' : '−'}${fmtW(Math.abs(n))} lb`;
+  const reps = (n) => `${n > 0 ? '+' : '−'}${Math.abs(n)} rep${Math.abs(n) === 1 ? '' : 's'}`;
+  if (dw > 0) return { text: lb(dw), dir: 1 };
+  if (dw < 0) return b.score > a.score * 1.005 && dr > 0 ? { text: reps(dr), dir: 1 } : { text: lb(dw), dir: -1 }; // lighter, but more reps than made up for it
+  return dr ? { text: reps(dr), dir: Math.sign(dr) } : { text: 'same', dir: 0 };
 }
 
 export function allTimeBest(exId, workouts) {
@@ -197,3 +201,15 @@ export function improvementThisWeek(workouts, now = new Date()) {
   if (!gains.length) return null;
   return (gains.reduce((a, b) => a + b, 0) / gains.length) * 100;
 }
+
+// ---------- workout time ----------
+// Minutes from Start workout to Finish. If Finish came long after the last number was typed (phone put away, tapped later),
+// the last typed number is the end. Under 5 minutes (typed in afterwards) or over 4 hours says nothing useful: null.
+export function minutesTrained(startedAt, lastAt, now = new Date()) {
+  const last = lastAt ? new Date(lastAt) : now;
+  const end = now - last > 15 * 60000 ? last : now;
+  const m = Math.round((end - new Date(startedAt)) / 60000);
+  return m >= 5 && m <= 240 ? m : null;
+}
+// Workouts saved before Dec 22, 2026 only know when they started and when they were saved.
+export const workoutMinutes = (w) => w.minutes || (w.startedAt ? minutesTrained(w.startedAt, null, new Date(w.date)) : null);

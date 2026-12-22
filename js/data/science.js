@@ -122,7 +122,7 @@ export const CARDS = {
     title: 'Why keep the same exercises for 8 weeks?',
     paras: [
       'You get stronger at a lift by practicing it. Doing the same main lifts week after week is how progress shows up on your charts.',
-      'Switching exercises too often or at random can slow both strength and muscle gains. A new program is offered at week 8, or sooner if a lift stops improving for about 3 weeks.',
+      'Switching exercises too often or at random can slow both strength and muscle gains. A new routine is offered after 8 weeks, or sooner if a lift stops improving for about 3 weeks. It keeps your main lifts and changes the exercises around them.',
       'Swapping a smaller exercise now and then is fine and keeps things fresh.',
     ],
     refs: ['variety'],
