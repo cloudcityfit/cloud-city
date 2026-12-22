@@ -335,10 +335,11 @@ export function registerCustom(list) {
       custom: true, group: g.id, photo: c.photo || null, hidden: !!c.hidden };
     if (EX[c.id]) Object.assign(EX[c.id], ex);
     else { EX[c.id] = ex; EXERCISES.push(ex); }
-    for (const s of g.slots) {
-      const l = SLOTS[s].list, i = l.indexOf(c.id);
-      if (ex.hidden && i >= 0) l.splice(i, 1);
-      else if (!ex.hidden && i < 0) l.push(c.id);
+    // Listed under its own muscle only, also after the muscle was changed.
+    for (const [s, { list: l }] of Object.entries(SLOTS)) {
+      const i = l.indexOf(c.id), on = !ex.hidden && g.slots.includes(s);
+      if (!on && i >= 0) l.splice(i, 1);
+      else if (on && i < 0) l.push(c.id);
     }
   }
 }

@@ -4,12 +4,13 @@ import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, vid
 import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, weeklySets, MUSCLE_NAMES, dayTitle, cleanDayName } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
-import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, pointsFrom, plannedDays, changePlan, sendVoice, voiceUrl, deleteVoice } from './crew.js';
+import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, pointsFrom, plannedDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
   suggestion, lastEntry, history, change, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek,
   improvementThisWeek, weekKey, strengthLine, totalLifted, workoutMinutes, minutesTrained,
 } from './engine/progress.js';
 import { PTS, countsAsWorkout } from './engine/points.js';
+import { validBackup, compareBackup, mergeBackup } from './engine/restore.js';
 
 // The photo helper (same Google Apps Script as Cloud Crew) holds the Anthropic key and asks Claude
 // what machine is in a photo. Set to '' to turn photo naming off; people can still type exercises in.
@@ -185,18 +186,20 @@ function showPhoto(ex) {
   sheet(h('h2', {}, ex.name), h('img', { class: 'cx-big', src: ex.photo, alt: ex.name }));
 }
 
-function createExercise({ onDone }) {
-  let photo = null, bigPhoto = null;
+// Adds a machine, or fixes one that was added before (edit = its saved record).
+function createExercise({ onDone, edit = null }) {
+  let photo = edit?.photo || null, bigPhoto = null;
   const name = h('input', { class: 'field', maxlength: 40, placeholder: 'Name, like "Hammer Strength row"', 'aria-label': 'Exercise name' });
   const group = h('select', { class: 'field', 'aria-label': 'Muscle it works' },
     h('option', { value: '' }, 'Muscle it works…'), CUSTOM_GROUPS.map((g) => h('option', { value: g.id }, g.name)));
   const load = h('select', { class: 'field', 'aria-label': 'How the weight works' }, CUSTOM_LOADS.map((l) => h('option', { value: l.id }, l.name)));
   const status = h('p', { class: 'small muted cx-status', 'aria-live': 'polite' });
   const match = h('div');
-  const pic = h('div', { class: 'cx-photo' });
+  const pic = h('div', { class: 'cx-photo' }, photo ? h('img', { src: photo, alt: 'Your photo' }) : null);
+  if (edit) { name.value = edit.name; group.value = edit.group; load.value = edit.load || 'mach'; }
   const code = h('input', { class: 'field', maxlength: 40, autocomplete: 'off', placeholder: 'Crew code (ask Rico)', 'aria-label': 'Crew code' });
   const codeRow = h('div', { style: 'margin-top:10px' }, code);
-  const needCode = () => PHOTO_AI_URL && !store.crewCode;
+  const needCode = () => PHOTO_AI_URL && !edit && !store.crewCode;
   if (!needCode()) codeRow.hidden = true;
   const idBtn = h('button', { class: 'btn block', style: 'margin-top:10px', hidden: true, onclick: () => identify() }, '🔍 Name it from the photo');
   const say = (t, cls = '') => { status.textContent = t; status.className = 'small cx-status ' + (cls || 'muted'); };
@@ -239,34 +242,49 @@ function createExercise({ onDone }) {
       photo = shrinkImage(img, 360, 0.72); bigPhoto = shrinkImage(img, 1024, 0.8);
       pic.replaceChildren(h('img', { src: photo, alt: 'Your photo' }));
       photoBtn.textContent = '📷 Take another photo';
-      if (!PHOTO_AI_URL) say('Photo saved with the exercise. Automatic naming is coming soon, so fill in the boxes below.');
+      if (edit) say('New photo ready. Tap Save changes to keep it.');
+      else if (!PHOTO_AI_URL) say('Photo saved with the exercise. Automatic naming is coming soon, so fill in the boxes below.');
       else if (needCode() && !code.value.trim()) { say('Type the crew code, then tap Name it.'); idBtn.hidden = false; }
       else identify();
     } catch { say("Couldn't open that picture. Try another one.", 'gold'); }
   };
   const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: onPhoto });
   const gallery = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: onPhoto });
-  const photoBtn = h('button', { class: 'btn grow', onclick: () => camera.click() }, '📷 Take a photo');
+  const photoBtn = h('button', { class: 'btn grow', onclick: () => camera.click() }, photo ? '📷 Take another photo' : '📷 Take a photo');
   const galleryBtn = h('button', { class: 'btn grow', onclick: () => gallery.click() }, '🖼️ From gallery');
   const photoBtns = h('div', { class: 'row' }, photoBtn, galleryBtn);
 
   const saveIt = () => {
     if (!name.value.trim()) { say('Give it a name.', 'gold'); name.focus(); return; }
     if (!group.value) { say('Pick the muscle it works.', 'gold'); group.focus(); return; }
-    const id = 'cx_' + uid();
-    const c = { id, name: name.value.trim(), group: group.value, load: load.value, photo };
+    const id = edit ? edit.id : 'cx_' + uid();
+    const c = { ...edit, id, name: name.value.trim(), group: group.value, load: load.value, photo };
     store.saveCustomEx(c); registerCustom([c]);
+    if (edit && edit.group !== c.group) refitCustom(id);
     close(); onDone(id);
   };
 
   const close = openSheet({ closeLabel: 'Cancel' },
-    h('h2', {}, 'Add a machine from your gym'),
-    h('p', { class: 'small muted', style: 'margin-top:6px' }, PHOTO_AI_URL ? 'Snap the machine and Cloud Captain names it for you.' : 'Snap the machine so you know it later, then fill in three boxes.'),
+    h('h2', {}, edit ? 'Edit your machine' : 'Add a machine from your gym'),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, edit ? 'Your past workouts with it stay and show the new name.' : PHOTO_AI_URL ? 'Snap the machine and Cloud Captain names it for you.' : 'Snap the machine so you know it later, then fill in three boxes.'),
     h('div', { style: 'margin-top:14px' }, pic, photoBtns, camera, gallery, codeRow, idBtn, status, match),
     h('label', { class: 'cx-label' }, 'Name', name),
     h('label', { class: 'cx-label' }, 'Muscle it works', group),
     h('label', { class: 'cx-label' }, 'How the weight works', load),
-    h('button', { class: 'btn primary block', style: 'margin-top:18px', onclick: saveIt }, 'Add exercise'));
+    h('button', { class: 'btn primary block', style: 'margin-top:18px', onclick: saveIt }, edit ? 'Save changes' : 'Add exercise'),
+    edit ? h('button', { class: 'btn block', style: 'margin-top:10px;color:var(--down)', onclick: () => hideCustom(EX[edit.id], () => { close(); onDone(null); }) }, 'Remove from my exercises') : null);
+}
+
+const editCustom = (exId, onDone) => createExercise({ edit: store.customEx.find((x) => x.id === exId), onDone });
+
+// After its muscle changes: the plan, old routines and a workout in progress count it for the right muscle, with fitting reps.
+function refitCustom(exId) {
+  const refit = (goal) => (it) => { if (it.exId === exId) { const n = newItem(exId, goal); Object.assign(it, { slot: n.slot, role: n.role, repLow: n.repLow, repHigh: n.repHigh }); } };
+  const plan = (p) => { p.days.forEach((d) => d.items.forEach(refit(p.goal))); return p; };
+  store.program = plan(store.program);
+  store.pastPrograms = store.pastPrograms.map(plan);
+  const draft = store.draft;
+  if (draft) { draft.items.forEach(refit(store.program.goal)); store.draft = draft; }
 }
 
 // ---------- adding, removing and reordering exercises ----------
@@ -527,6 +545,7 @@ document.addEventListener('keydown', (e) => {
 function render() {
   if (!location.hash.startsWith('#/edit/')) editing = null;
   if (location.hash !== '#/equipment') gear = null;
+  if (!location.hash.startsWith('#/crew')) crewAll = false;
   document.querySelectorAll('.sheet-bg').forEach((s) => s.remove());
   const [, route, param] = (location.hash || '#/today').split('/');
   if (!store.profile || !store.program) {
@@ -707,8 +726,19 @@ function renderEquipment() {
     h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Tap everything at your gym. Your plan stays the same, and anything new shows up under 🔁 Swap and + Add exercise.'),
     equipmentPicker(d, renderEquipment),
     noBackWarning(d),
+    myMachines(),
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: save }, 'Save equipment'))),
   ]);
+}
+
+// Machines the person added themselves, to fix a typo or take one out.
+function myMachines() {
+  const mine = store.customEx.filter((c) => !c.hidden);
+  return mine.length ? [h('div', { class: 'section-title' }, 'Machines you added'),
+    h('div', { class: 'card' }, h('ul', { class: 'exlist', style: 'margin-top:0' }, mine.map((c) => h('li', { style: 'align-items:center' },
+      c.photo ? h('span', { class: 'ex-thumb', style: 'margin:0' }, h('img', { src: c.photo, alt: '' })) : null,
+      h('span', { class: 'grow' }, c.name, h('span', { class: 'small muted', style: 'display:block' }, CUSTOM_GROUPS.find((g) => g.id === c.group)?.name)),
+      h('button', { class: 'btn small', 'aria-label': `Edit ${c.name}`, onclick: () => editCustom(c.id, () => renderEquipment()) }, '✎ Edit')))))] : null;
 }
 
 function finishSetup() {
@@ -717,6 +747,7 @@ function finishSetup() {
     && !confirm(`Build a new program? It replaces your current plan, including changes you made to it.${store.draft ? ' Your workout in progress will be thrown away.' : ''} Your history stays.`)) return;
   const d = setupState.data;
   const profile = { name: d.name.trim(), daysPerWeek: d.daysPerWeek, minutes: d.minutes, goal: d.goal, avoid: d.avoid, equipment: d.equipment, dumbbellMax: d.dumbbellMax ? Number(d.dumbbellMax) : null };
+  if (store.crewMember && store.crewMember.name === store.profile?.name && profile.name !== store.profile.name) renameCrew(profile.name.slice(0, 24)).catch(() => {});
   store.profile = profile;
   switchProgram(buildProgram(profile));
   setupState.editing = true;
@@ -1034,7 +1065,7 @@ function renderWorkout() {
     const notes = notesBlock(ex);
     el.append(...[
       h('div', { class: 'row between' }, ex.photo ? h('button', { class: 'ex-thumb', 'aria-label': `Photo of ${ex.name}`, onclick: () => showPhoto(ex) }, h('img', { src: ex.photo, alt: '' })) : null,
-        h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
+        h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name, ex.custom && !ex.hidden ? h('button', { class: 'linkbtn small ex-fix', 'aria-label': `Edit ${ex.name}`, onclick: () => editCustom(ex.id, () => renderWorkout()) }, '✎ Edit') : null),
         h('div', { class: 'ex-target' }, setStepper(it, (n) => { if (changeSets(it, n)) { save(); renderWorkout(); } }), `${it.repLow}–${it.repHigh} reps`)),
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
       last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb` : ' reps'}`)) : null, // same order as the boxes below: sets, then lb. – = a skipped set
@@ -1413,12 +1444,12 @@ function renderLift(exId) {
       h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + ' lb · ' : ''}${e.reps.filter(Boolean).join(', ')}`)))),
     h('div', { style: 'margin-top:14px' }, h('a', { class: 'btn block', href: videoUrl(exId), target: '_blank', rel: 'noopener' }, '▶ How-to video')),
     ex.photo ? h('img', { class: 'cx-big', src: ex.photo, alt: ex.name, style: 'margin-top:14px' }) : null,
-    ex.custom && !ex.hidden ? h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => hideCustom(ex) }, 'Remove from my exercises') : null,
+    ex.custom && !ex.hidden ? h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => editCustom(exId, (id) => (id ? renderLift(exId) : go('#/progress'))) }, '✎ Edit or remove this machine') : null,
   ], { tabs: 'progress' });
 }
 
 // Hides an exercise you added. Its past workouts stay; it leaves your plan and the pickers.
-function hideCustom(ex) {
+function hideCustom(ex, after) {
   const close = openSheet({ closeLabel: 'Keep it' }, h('h2', {}, `Remove ${ex.name}?`),
     h('p', { class: 'small muted', style: 'margin-top:6px' }, 'It comes out of your plan and the exercise list. Your past workouts with it stay.'),
     h('button', { class: 'btn block', style: 'margin-top:16px', onclick: () => {
@@ -1426,7 +1457,9 @@ function hideCustom(ex) {
       if (c) { store.saveCustomEx({ ...c, hidden: true }); registerCustom([{ ...c, hidden: true }]); }
       const p = store.program;
       if (p) { p.days.forEach((d) => { d.items = d.items.filter((it) => it.exId !== ex.id); }); store.program = p; }
-      close(); toast(`Removed ${ex.name}`); go('#/progress');
+      const draft = store.draft; // also out of a workout in progress, unless reps are already typed in
+      if (draft) { draft.items = draft.items.filter((it) => it.exId !== ex.id || it.reps.some((r) => r !== '')); store.draft = draft; }
+      close(); toast(`Removed ${ex.name}`); after();
     } }, 'Remove'));
 }
 
@@ -1696,7 +1729,7 @@ function crewCards() {
     const seen = () => { markCheersSeen(); render(); };
     out.push(h('div', { class: 'card crew-note' },
       h('div', { class: 'row between' }, h('h3', {}, fresh.every((c) => c.id) ? '🎤 New voice notes' : '💪 New respect'), h('button', { class: 'linkbtn', onclick: seen, 'aria-label': 'Dismiss' }, '✕')),
-      lines, h('button', { class: 'btn small', style: 'margin-top:10px', onclick: () => { markCheersSeen(); go('#/crew'); } }, fresh.some((c) => c.id) ? 'Listen' : 'See the crew')));
+      lines, h('button', { class: 'btn small', style: 'margin-top:10px', onclick: () => { markCheersSeen(); crewAll = true; go('#/crew'); } }, fresh.some((c) => c.id) ? 'Listen' : 'See the crew')));
   }
   if (recapDue()) {
     const p = crewPoints();
@@ -1878,6 +1911,7 @@ async function inviteFriend() {
   catch { prompt('Copy this invite link:', url); }
 }
 
+let crewAll = false; // Cloud Crew shows 3 days until "Show older workouts" is tapped; starts over when you leave the screen
 function renderCrew() {
   if (!store.crewMember) return renderCrewJoin();
   crewRefresh();
@@ -1960,6 +1994,11 @@ function renderCrew() {
       h('div', { class: 'card' }, h('p', { class: 'small muted' }, feed && feed.points === null ? 'The points board is on its way.' : 'The board shows up once your crew loads.'))];
   }
 
+  // Today, yesterday and the day before; the rest waits behind a button.
+  const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 2);
+  const recent = (feed?.workouts || []).filter((w) => new Date(w.date) >= from);
+  const hidden = crewAll ? 0 : (feed?.workouts || []).length - recent.length;
+
   const head = topbar('Cloud Crew');
   head.append(h('img', { class: 'crew-top', src: 'img/crew-handshake.webp', alt: '' }));
   mount([
@@ -1967,8 +2006,10 @@ function renderCrew() {
     status, codeCard,
     boards,
     h('button', { class: 'btn block', style: 'margin-top:14px', onclick: inviteFriend }, '📨 Invite a friend to the crew'),
-    h('div', { class: 'section-title' }, 'Last 2 weeks'),
-    feed && feed.workouts.length ? feed.workouts.map(post)
+    h('div', { class: 'section-title' }, hidden ? 'Last 3 days' : 'Last 2 weeks'),
+    hidden && !recent.length ? h('p', { class: 'small muted' }, 'No workouts in the last 3 days.') : null,
+    hidden ? [recent.map(post), h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => { crewAll = true; renderCrew(); } }, `Show ${hidden} older workout${hidden === 1 ? '' : 's'}`)]
+      : feed && feed.workouts.length ? feed.workouts.map(post)
       : h('div', { class: 'card center stack' }, crewArt(), h('p', { class: 'small muted' }, feed ? 'No workouts in the last 2 weeks yet. Be the first.' : 'Your crew shows up here.')),
     h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
       if (!confirm('Leave the crew? Your workouts come off the crew board. Your history stays on this phone.')) return;
@@ -1979,21 +2020,54 @@ function renderCrew() {
 }
 
 // ---------- Me ----------
+function editName() {
+  const crew = store.crewMember;
+  const save = () => {
+    const n = name.value.trim();
+    if (!n) { name.focus(); return; }
+    store.profile = { ...store.profile, name: n };
+    if (crew) renameCrew(n).catch(() => {});
+    close(); toast('Name saved'); renderMe();
+  };
+  const name = h('input', { class: 'field', maxlength: 24, value: store.profile.name, autocomplete: 'given-name', 'aria-label': 'Your name', style: 'margin-top:14px', onkeydown: (e) => { if (e.key === 'Enter') save(); } });
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Change your name'),
+    crew ? h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Your crew will see the new name too.') : null, name,
+    h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: save }, 'Save'));
+}
+
+// Shows what is in the file and on the phone, then puts the two together. Nothing on the phone is erased.
+function restoreSheet(file) {
+  const phone = store.exportAll().data, c = compareBackup(phone, file);
+  let keep = c.suggest;
+  const line = (label, s) => h('li', {}, h('span', {}, label), h('span', { class: 'sets' }, s.count ? `${s.count} workout${s.count === 1 ? '' : 's'}, newest ${fmtDate(s.newest)}` : 'No workouts'));
+  const pick = (id, name, sub) => h('button', { class: 'choice big', 'aria-pressed': String(keep === id), onclick: (e) => { keep = id; [...e.currentTarget.parentElement.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, name, h('span', { class: 'sub' }, sub));
+  const plan = (d) => `${d.program.daysPerWeek} day${d.program.daysPerWeek === 1 ? '' : 's'} a week, from ${fmtDate(d.program.createdAt)}`;
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Restore this backup?'),
+    h('ul', { class: 'exlist' }, line('Backup file', c.file), line('This phone', c.phone)),
+    h('p', { class: 'small', style: 'margin-top:10px' }, c.phone.count ? `Nothing gets erased. You'll have ${c.total} workout${c.total === 1 ? '' : 's'}.` : 'Your workouts, plan and settings from the backup come back.'),
+    c.askPlan ? [h('p', { class: 'small muted', style: 'margin-top:14px' }, 'Which plan do you want to use?'),
+      h('div', { class: 'choices', style: 'margin-top:8px' }, pick('phone', "This phone's plan", plan(phone)), pick('file', "The backup's plan", plan(file)))] : null,
+    h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => {
+      const before = store.customEx;
+      try { store.replaceAll(mergeBackup(phone, file, keep)); }
+      catch { close(); toast("Couldn't restore it. This phone may be out of space."); return; }
+      registerCustom([...before.map((x) => ({ ...x, hidden: true })), ...store.customEx]); setupState = null;
+      close(); toast('Backup restored'); render(); crewRefresh(true);
+    } }, 'Restore'));
+}
+
 function renderMe() {
   const p = store.profile;
   const goalName = GOALS.find((g) => g.id === p.goal)?.name;
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onchange: async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try {
-      const data = JSON.parse(await f.text());
-      if (!confirm('Restore this backup? It replaces what is on this phone now.')) return;
-      store.importAll(data); registerCustom(store.customEx); setupState = null; toast('Backup restored'); render();
-    } catch (err) { toast('That file is not a Cloud City backup'); }
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const b = await f.text().then(JSON.parse).catch(() => null);
+    if (validBackup(b)) restoreSheet(b.data); else toast('That file is not a Cloud City backup');
   } });
   mount([
     topbar('Me'),
     h('div', { class: 'card' },
-      h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.webp', alt: '', style: 'width:64px' }), h('div', {}, h('h2', {}, p.name), h('p', { class: 'small muted' }, goalName))),
+      h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.webp', alt: '', style: 'width:64px' }), h('div', { class: 'grow' }, h('h2', {}, p.name, h('button', { class: 'linkbtn small ex-fix', 'aria-label': 'Change your name', onclick: editName }, '✎ Edit')), h('p', { class: 'small muted' }, goalName))),
       h('ul', { class: 'exlist', style: 'margin-top:12px' },
         h('li', {}, h('span', {}, 'Days a week'), h('b', {}, p.daysPerWeek)),
         h('li', {}, h('span', {}, 'Minutes per workout'), h('b', {}, p.minutes)),

@@ -113,10 +113,11 @@ export const store = {
     }
     return { app: 'cloud-city', version: 1, exportedAt: new Date().toISOString(), data: out };
   },
-  importAll(backup) {
-    if (!backup || backup.app !== 'cloud-city' || !backup.data) throw new Error('Not a Cloud City backup file');
-    for (const [k, v] of Object.entries(backup.data)) write(k, v);
-    if (!backup.data.planLog) localStorage.removeItem(PREFIX + 'planLog'); // older backup: rebuild it from its own routines
+  // Replaces everything with this data (see js/engine/restore.js). If the phone runs out of room, puts it all back.
+  replaceAll(data) {
+    const before = this.exportAll().data;
+    const put = (d) => { this.resetAll(); for (const [k, v] of Object.entries(d)) if (v != null) write(k, v); };
+    try { put(data); } catch (e) { put(before); throw e; }
   },
   resetAll() {
     Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));

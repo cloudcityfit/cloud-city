@@ -116,6 +116,13 @@ export function syncCrew() {
   return syncing;
 }
 
+// A new name on this phone's crew spot. Saved right away; the crew sees it after the next update that gets through.
+export function renameCrew(name) {
+  if (!store.crewMember) return Promise.resolve(null);
+  store.crewMember = { ...store.crewMember, name };
+  return Promise.resolve(syncing).catch(() => {}).then(syncCrew); // an update already on its way still has the old name
+}
+
 export async function cheer(workout, on) {
   const r = await callHelper({ action: 'cheer', ...auth(), workout_member: workout.member, workout: workout.id, on }).catch(forget);
   const feed = store.crewFeed;

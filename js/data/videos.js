@@ -93,4 +93,34 @@ export const VIDEOS = {
   bicycleCrunch: 'https://www.youtube.com/shorts/NWzlS1Lp1e8', // How to do Bicycle Crunches Properly — TylerPath
   legRaise: 'https://www.youtube.com/shorts/5uB0KaoCF9w', // Lying Leg Raise mistake vs. right way — Andrew Kwong (DeltaBolic)
   nordicCurl: 'https://www.youtube.com/shorts/DAwJCKwMUIg', // BEST Way To Do Nordic Hamstring Curls — Squat University
+  dbPullover: 'https://www.youtube.com/shorts/fkyBJvCEW98', // How to do a dumbbell pullover — Samantha Mills Fit
+  dbLegCurl: 'https://www.youtube.com/shorts/fxJVU9b9naw', // How To: Lying DB Hamstring Curl — Summit Performance Club
+  dbCalfRaise: 'https://www.youtube.com/shorts/lyDp3tbx3qU', // Standing Dumbbell Calf Raise — Marina Lifts
+  sissySquat: 'https://www.youtube.com/shorts/Cu2THH1IQDA', // Sissy Squat — Power Athlete
+  seatedLegCurl: 'https://www.youtube.com/shorts/EqCsK_vlnfE', // Seated Leg Curl Machine Tutorial — Morgan, M.S., CPT
+  crunch: 'https://www.youtube.com/shorts/-dlLvEsFazk', // Fix your ab crunches with these tips — Studio Jibby
+  assistedPullUp: 'https://www.youtube.com/shorts/Nqy1rtyVH2o', // How to use the assisted pull-up machine — Colossus Fitness
+  benchReverseHyper: 'https://www.youtube.com/shorts/XrUwdAm95us', // Bench Reverse Hyper Tutorial — Christian Butler
+  dbSkullCrusher: 'https://www.youtube.com/shorts/HurmGkvE5s0', // How to do Dumbbell Skullcrushers — Elite Performance
+  reverseNordic: 'https://www.youtube.com/shorts/GtBxjoLlHyA', // A Beginner’s Guide to Reverse Nordic — Movementgems
+  dbSlRdl: 'https://www.youtube.com/shorts/R_fJ6H3FlVw', // How To: Single Leg RDL — Summit Performance Club
+  dbStepUp: 'https://www.youtube.com/shorts/btF_rOOyWX8', // How to do Dumbbell Step Ups — Elite Performance
+  dbWalkingLunge: 'https://www.youtube.com/shorts/Tc1TsAdoDRo', // How To: Walking DB Lunge — Summit Performance Club
+  inclineDbFly: 'https://www.youtube.com/shorts/4q-5NMYuwog', // Incline Dumbbell Fly: right and wrong side by side — KC FITNESS
+  inclineYRaise: 'https://www.youtube.com/shorts/BvxuWwQOj_E', // Incline Y Raises — Concentric Jiu Jitsu. Fitness. Wellness.
+  seatedCalfRaise: 'https://www.youtube.com/shorts/8BkvUI5i3EY', // Seated Calf Raise Machine — Your4 (Matt & Meag)
+  hangingLegRaise: 'https://www.youtube.com/shorts/y7TaMblGRmk', // How to ACTUALLY Target Your Abs with Hanging Leg Raises — CALI STUDIO brothers
+  cyclistSquat: 'https://www.youtube.com/shorts/4wd37EkXnbI', // Heel Elevated DB Squat — Austin Current
+  abRollout: 'https://www.youtube.com/shorts/0vNaXlc3TRc', // How to use abs roller wheel properly — SNODE FITNESS
+  frogPump: 'https://www.youtube.com/shorts/5b4TonBLVgM', // How to PROPERLY Do Frog Pumps — Colossus Fitness
+  sideLyingAbduction: 'https://www.youtube.com/shorts/vrYKbQZ_Z0c', // Side Lying Hip Abduction — Catalyst Physical Therapy & Wellness
+  dbFloorPress: 'https://www.youtube.com/shorts/k8fvMnz42-g', // Dumbbell Floor Press, Exercise Tutorial — Kevin Connolly
+  arnoldPress: 'https://www.youtube.com/shorts/6K_N9AGhItQ', // How to Properly Perform the Arnold Press — Gerardi Performance
+  bayesianCurl: 'https://www.youtube.com/shorts/_Z8Afknw_Fc', // How to do Bayesian cable curls — TylerPath
+  reversePecDeck: 'https://www.youtube.com/shorts/-TKqxK7-ehc', // How to PROPERLY do Reverse Pec Deck — Jeremy Sry
+  spiderCurl: 'https://www.youtube.com/shorts/cTMjzB2_IH8', // How to do SPIDER CURLS — TylerPath
+  cableRearFly: 'https://www.youtube.com/shorts/FeERX9UwspY', // The PERFECT Rear Delt Cable Fly — Andrew Kwong (DeltaBolic)
+  machineKickback: 'https://www.youtube.com/shorts/3fBptAH0Rnw', // GLUTE KICKBACK MACHINE TUTORIAL — KevTheTrainer
+  bandFacePull: 'https://www.youtube.com/shorts/OIMUU2Q-upU', // How to do FACE PULLS with a resistance band — STRAFFR
+  captainsChair: 'https://www.youtube.com/shorts/KBinYfCSs6s', // Captain’s Chair knee raises — Fitbody by Egle Nabi
 };
