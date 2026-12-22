@@ -1,7 +1,7 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
 import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
-import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, weeklySets, MUSCLE_NAMES, dayTitle, cleanDayName } from './engine/program.js';
+import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES, dayTitle, cleanDayName } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
 import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, pointsFrom, plannedDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
@@ -771,12 +771,10 @@ function renderPlan(isNew) {
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Goal'), h('b', {}, goalName)), whyButton(['goal'], ctxFor())),
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Program length'), h('b', {}, isNew ? '8 weeks' : week > 8 ? '8 weeks done 🎉' : `Week ${week} of 8`)), whyButton(['programLength'], ctxFor())),
       !isNew && week > 8 ? h('button', { class: 'btn primary block', onclick: () => newRoutine() }, 'Get a new routine') : null),
-    isNew ? null : setsCard(p),
     p.days.map((d, di) => h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('div', {}, h('h3', {}, dayTitle(p.days, di)), h('span', { class: 'small muted' }, `~${estimateMinutes(d)} min`)),
         h('button', { class: 'btn small', onclick: () => editPlanDay(di) }, '✎ Edit')),
       h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))))),
-    isNew ? setsCard(p) : null,
     !isNew && store.pastPrograms.length ? [h('div', { class: 'section-title' }, 'Past routines'),
       h('p', { class: 'small muted', style: 'margin:-4px 0 8px' }, 'Tap one to look at it or switch back to it.'),
       store.pastPrograms.map((pp) => h('button', { class: 'opt', onclick: () => showPastProgram(pp) }, programLabel(pp),
@@ -784,19 +782,6 @@ function renderPlan(isNew) {
     isNew ? h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => { sessionStorage.removeItem('cc:fromSetup'); sessionStorage.removeItem('cc:setup'); setupState = null; go('#/today'); } }, "Let's lift"))) : null,
   ], { tabs: isNew ? null : 'me' });
 }
-
-// Hard sets each muscle really gets in one round of this plan, against the target of about 10. Helper muscles count half.
-function setsCard(p) {
-  const sets = weeklySets(p), all = Object.keys(MUSCLE_NAMES), cap = (s) => s[0].toUpperCase() + s.slice(1);
-  const got = all.filter((m) => sets[m] > 0).sort((a, b) => sets[b] - sets[a]), none = all.filter((m) => !sets[m]);
-  return h('div', { class: 'card' },
-    h('div', { class: 'row between' }, h('h3', {}, 'Your hard sets a week'), h('span', { class: 'small muted' }, 'Target: about 10')),
-    h('ul', { class: 'setbars' }, got.map((m) => h('li', {}, h('span', {}, cap(MUSCLE_NAMES[m])),
-      h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, sets[m] * 10)}%` })), h('b', {}, fmtSets(sets[m]))))),
-    h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Fewer sets still build muscle, just slower. Longer workouts or another day add more. A lift that only helps a muscle counts as half.'),
-    none.length ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `No direct work yet: ${none.map((m) => MUSCLE_NAMES[m]).join(', ')}. Add some with ✎ Edit.`) : null);
-}
-const fmtSets = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
 
 // Same goal, days and minutes, other exercises. The first big lift of each day stays unless it stalled.
 function newRoutine(stalled = []) {
@@ -2082,8 +2067,7 @@ function renderMe() {
       h('summary', {}, h('span', { class: 'grow' }, h('b', {}, 'How your plan is made'), h('span', { class: 'small muted sci-sub' }, 'Fixed rules from research, not AI guesses')), h('span', { class: 'sci-chev', 'aria-hidden': 'true' }, '▾')),
       h('ul', {},
         h('li', {}, h('b', {}, 'Big lifts first.'), ' Moves that work several muscles at once get the most done per minute.'),
-        h('li', {}, h('b', {}, 'Aims for about 10 hard sets per muscle a week.'), ` Enough to grow well without wasting time in the gym. Short on days or minutes, you get fewer. Your plan right now: ${['chest', 'back', 'quads', 'hamstrings', 'shoulders', 'biceps', 'triceps'].map((m) => `${MUSCLE_NAMES[m]} ${fmtSets(weeklySets(store.program)[m] || 0)}`).join(', ')}. `,
-          h('button', { class: 'linkbtn', style: 'padding:0;font-size:inherit', onclick: () => go('#/plan') }, 'See every muscle')),
+        h('li', {}, h('b', {}, 'Aims for about 10 hard sets per muscle a week.'), " Enough to grow well without wasting time in the gym. If you're short on days or time, you get fewer."),
         h('li', {}, h('b', {}, 'Each muscle about twice a week'), ' when your days allow.'),
         h('li', {}, h('b', {}, 'Lower back once a week, on its own.'), ' Deadlifts alone barely make it stronger.'),
         h('li', {}, h('b', {}, 'Stop 1–3 reps short of failure.'), ' Close enough to work, safe enough to repeat.'),
