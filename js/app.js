@@ -859,7 +859,7 @@ function renderWorkout() {
   const collapsedCard = (it, idx) => {
     const ex = EX[it.exId];
     const reps = it.reps.filter((r) => r !== '');
-    const summary = !reps.length ? 'Skipped' : it.weight !== '' && Number(it.weight) > 0 ? `${fmtW(Number(it.weight))} lb × ${reps.join(', ')}` : `${reps.join(', ')} reps`;
+    const summary = !reps.length ? 'Skipped' : it.weight !== '' && Number(it.weight) > 0 ? `${reps.join(', ')} × ${fmtW(Number(it.weight))} lb` : `${reps.join(', ')} reps`;
     return h('div', { class: 'ex collapsed' + (removeMode ? ' removing' : ''), id: 'ex-' + idx },
       h('button', { class: 'ex-fold', 'aria-label': `${ex.name}, done. Tap to open.`, onclick: () => { it.collapsed = false; save(); renderWorkout(); document.getElementById('ex-' + idx)?.scrollIntoView({ block: 'center' }); } },
         h('span', { class: 'check' }, '✓'),
@@ -925,7 +925,7 @@ function renderWorkout() {
         h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
         h('div', { class: 'ex-target' }, `${it.sets} sets · ${it.repLow}–${it.repHigh} reps`)),
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
-      last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, `${last.weight ? fmtW(last.weight) + ' lb × ' : ''}${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? '' : ' reps'}`)) : null, // – = a skipped set
+      last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb` : ' reps'}`)) : null, // same order as the boxes below: sets, then lb. – = a skipped set
       h('div', { class: hintCls }, sug.text),
       h('div', { class: 'log' }, repInputs, ex.load === 'band' ? null : [h('div', { class: 'sep' }),
         h('div', { class: 'cell weight' }, h('label', {}, ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb'), weightInput)]),
