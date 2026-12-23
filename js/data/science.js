@@ -94,6 +94,8 @@ export const CARDS = {
       'Cloud City uses "add reps, then add weight". Keep the same weight and try to beat last time\'s reps.',
       'When every set reaches the top of the rep range, it\'s time to go up: about 5 lb for upper-body lifts and dumbbells, 10 lb for big leg lifts.',
       'Your reps drop a little after you go up. That\'s expected: you climb back to the top, then go up again.',
+      'Light dumbbells are different: 10 to 15 lb is a big jump, so you add 5 extra reps before moving up.',
+      'After 3 or more weeks off, you start lighter and build back up.',
     ],
     refs: ['progression'],
   }),
@@ -122,7 +124,7 @@ export const CARDS = {
     title: 'Why keep the same exercises for 8 weeks?',
     paras: [
       'You get stronger at a lift by practicing it. Doing the same main lifts week after week is how progress shows up on your charts.',
-      'Switching exercises too often or at random can slow both strength and muscle gains. A new routine is offered after 8 weeks, or sooner if a lift stops improving for about 3 weeks. It keeps your main lifts and changes the exercises around them.',
+      'Switching exercises too often or at random can slow both strength and muscle gains. A new routine is offered after 8 weeks of training (weeks off don\'t count), or sooner if a lift stops improving for about 3 weeks. It keeps your main lifts and changes the exercises around them.',
       'Swapping a smaller exercise now and then is fine and keeps things fresh.',
     ],
     refs: ['variety'],

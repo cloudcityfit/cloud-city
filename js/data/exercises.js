@@ -156,7 +156,7 @@ export const EXERCISES = [
   E('latPulldown', 'Lat pulldown', ['latPulldown'], [], 'c', 'mach'),
   E('pullUp', 'Pull-up', ['pullupBar'], ['elbows', 'shoulders'], 'c', 'bw'),
   E('chinUp', 'Chin-up', ['pullupBar'], ['elbows'], 'c', 'bw'),
-  E('assistedPullUp', 'Assisted pull-up', ['assistedPullup'], [], 'c', 'mach'),
+  { ...E('assistedPullUp', 'Assisted pull-up', ['assistedPullup'], [], 'c', 'mach'), assist: true }, // the weight is help: less is harder
   E('straightArmPulldown', 'Straight-arm cable pulldown', ['cable'], [], 'i', 'mach'),
   E('cablePulldown', 'Kneeling one-arm cable pulldown', ['cable'], [], 'c', 'mach'),
   E('dbPullover', 'Dumbbell pullover', ['dumbbells', 'bench'], ['shoulders'], 'i', 'db'),

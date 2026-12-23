@@ -50,8 +50,8 @@ export function mergeBackup(phone, file, keep, now = new Date()) {
   const past = union(a.pastPrograms, b.pastPrograms, 'createdAt').filter((p) => p.createdAt !== out.program.createdAt);
   const other = b.program;
   if (other && other.createdAt !== out.program.createdAt && !past.some((p) => p.createdAt === other.createdAt)
-    && workoutsOf(b).some((w) => w.date >= other.createdAt)) {
-    past.push({ ...other, startedAt: other.startedAt || other.createdAt, endedAt: new Date(now).toISOString(), weeksDone: programWeek(other, now) });
+    && (other.startedAt || workoutsOf(b).some((w) => w.date >= other.createdAt))) {
+    past.push({ ...other, startedAt: other.startedAt || other.createdAt, endedAt: new Date(now).toISOString(), weeksDone: programWeek(other, workoutsOf(b), now) });
   }
   out.pastPrograms = past.sort((x, y) => String(y.endedAt).localeCompare(String(x.endedAt))).slice(0, 12);
 
