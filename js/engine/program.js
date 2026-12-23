@@ -1,7 +1,7 @@
 // Cloud City program builder: fixed, research-based rules (no AI).
 // Input: profile { daysPerWeek, minutes, goal, avoid[], equipment[] }
 // Output: program { createdAt, goal, minutes, days: [{ name, focus, items: [{ exId, slot, sets, repLow, repHigh, role }] }] }
-import { EX, SLOTS, NEAR, trainsSlot } from '../data/exercises.js';
+import { EX, SLOTS, NEAR, EASIER, HARDER, trainsSlot } from '../data/exercises.js';
 
 // Day templates: slots in priority order. Lower-priority slots are dropped first when time is short.
 // 'HINGE_MAIN' becomes a deadlift for the strength goal and a Romanian deadlift otherwise.
@@ -61,6 +61,11 @@ export function isAvailable(ex, profile) {
 const REAL_WEIGHTS = ['dumbbells', 'barbell', 'cable'];
 const suits = (ex, profile) => isAvailable(ex, profile) && !(ex.pack && (profile.equipment || []).some((e) => REAL_WEIGHTS.includes(e)));
 
+// The best easier (or harder) version of a lift that they can do and that isn't in today's workout already. null when there is none.
+const otherVersion = (map) => (exId, profile, dayItems = []) => (map[exId] || []).map((id) => EX[id]).find((ex) => suits(ex, profile) && !dayItems.some((i) => i.exId === ex.id))?.id || null;
+export const easierVersion = otherVersion(EASIER);
+export const harderVersion = otherVersion(HARDER);
+
 // role: 'main' (first big lift of the day, strength goal only), 'compound', 'iso'
 export function repRange(ex, goal, role) {
   if (ex.strain.includes('neck')) return [15, 20]; // neck work stays light: higher reps, slow and controlled
@@ -71,6 +76,9 @@ export function repRange(ex, goal, role) {
     return [8, 12];
   }
   if (ex.load === 'band') return [10, 15];
+  // Strength without weights: 3–6 push-ups is no work for most people. Higher reps, then a harder version at the top (HARDER).
+  // Pull-ups and dips are heavy already, so those stay low.
+  if (goal === 'strength' && ex.load === 'bw' && ex.kind === 'c' && (role === 'main' || role === 'second')) return ['pullUp', 'chinUp', 'dips'].includes(ex.id) ? [5, 8] : [6, 12];
   if (goal === 'strength' && role === 'main') return [3, 6];
   if (goal === 'strength' && role === 'second') return [5, 8];
   if (ex.load === 'bw' && ex.kind === 'c') return [6, 15];
@@ -277,6 +285,18 @@ export function swapItem(item, newExId, goal) {
   else if (role === 'iso') role = 'compound';
   const [repLow, repHigh] = repRange(ex, goal, role);
   return { ...item, exId: newExId, role, repLow, repHigh };
+}
+
+// Strength plans made before Dec 23, 2026 asked for 3–6 bodyweight reps. Gives those lifts today's reps; true if anything changed.
+export function fixBodyweightReps(items, goal) {
+  let changed = false;
+  if (goal === 'strength') for (const it of items) {
+    const ex = EX[it.exId];
+    if (ex?.load !== 'bw' || ex.kind !== 'c' || !['main', 'second'].includes(it.role)) continue;
+    const [lo, hi] = repRange(ex, goal, it.role);
+    if (it.repLow !== lo || it.repHigh !== hi) { it.repLow = lo; it.repHigh = hi; changed = true; }
+  }
+  return changed;
 }
 
 // Hard sets per muscle per week (main muscle of each slot counts 1, helper muscles count 0.5).

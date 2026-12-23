@@ -78,6 +78,8 @@ export const store = {
   set crewCode(v) { write('crewCode', v); },
 
   // Cloud Crew: this phone's member id and secret token (from joining), and the last crew feed seen.
+  get crewMoved() { return read('crewMoved', false); }, // the crew no longer knows this phone
+  set crewMoved(v) { if (v) write('crewMoved', true); else localStorage.removeItem(PREFIX + 'crewMoved'); },
   get crewMember() { return read('crewMember', null); },
   set crewMember(v) { if (v) write('crewMember', v); else localStorage.removeItem(PREFIX + 'crewMember'); },
   get crewFeed() { return read('crewFeed', null); },

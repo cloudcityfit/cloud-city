@@ -86,15 +86,19 @@ export function weekStats(now = new Date(), pts = myPoints(now)) {
 
 const auth = () => ({ member: store.crewMember.id, token: store.crewMember.token });
 
-// A member the helper no longer knows (they left on another phone, or Rico removed them).
+// A member the helper no longer knows (they moved to another phone, or Rico removed them).
 function forget(e) {
-  if (e.status === 403) { store.crewMember = null; store.crewFeed = null; }
+  if (e.status === 403) { store.crewMember = null; store.crewFeed = null; store.crewMoved = true; }
   throw e;
 }
 
-export async function joinCrew(name) {
-  const r = await callHelper({ action: 'join', name });
+// Joins the crew. If someone with that name is already in it, nothing happens yet and the result is { spots: [{ id, name, last_seen }] }:
+// ask if that's them, then call again with { claim: id } to move that spot to this phone, or { fresh: true } to join as someone new.
+export async function joinCrew(name, { claim = null, fresh = false } = {}) {
+  const r = await callHelper({ action: 'join', name, ...(claim ? { claim } : fresh ? {} : { ask: true }) });
+  if (r.spots) return { spots: r.spots };
   store.crewMember = { id: r.member, token: r.token, name: r.name };
+  store.crewMoved = false;
   return syncCrew();
 }
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(root, 'site');
-const include = ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'img', 'video'];
+const include = ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'img', 'fonts', 'video'];
 
 fs.rmSync(out, { recursive: true, force: true });
 const hash = crypto.createHash('sha1');

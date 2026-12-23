@@ -225,7 +225,7 @@ function tooMany_(bucket, perMinute) {
 // (day, exercises, sets, new bests) and their week's numbers. Never weights.
 
 var TABLES = {
-  Members: ['id', 'name', 'token_hash', 'joined', 'last_seen'],
+  Members: ['id', 'name', 'token_hash', 'joined', 'last_seen', 'moved'],
   Workouts: ['member', 'id', 'date', 'title', 'exercises', 'sets', 'bests', 'updated'],
   Cheers: ['workout_member', 'workout', 'member', 'at'],
   Voices: ['id', 'workout_member', 'workout', 'member', 'seconds', 'mime', 'file', 'at'],
@@ -323,11 +323,33 @@ function cutoff_() {
   return new Date(Date.now() - CREW_DAYS * 86400000).toISOString();
 }
 
+// Someone with a new phone and no backup types their name again. Same first word ("Jess", "Jess R") = maybe the same person.
+function sameName_(a, b) {
+  var first = function (s) { return String(s).toLowerCase().split(' ')[0]; };
+  return first(a) === first(b);
+}
+
+// ask: the app can show "Is that you?", so names already in the crew come back as spots instead of a new member.
+// claim: "yes, that's me": the spot moves to this phone with a new token, so the old phone is signed out.
+// Without either (older app versions), joining always makes a new member.
 function crewJoin_(body) {
   var name = cleanText_(body.name, 24);
   if (!name) return reply_(400, { error: 'Bad request' });
   return withLock_(function () {
     var members = table_('Members');
+    if (body.claim) {
+      var mine = members.rows.filter(function (m) { return m.id === String(body.claim) && sameName_(m.name, name); })[0];
+      if (!mine) return reply_(404, { error: 'That spot is gone' });
+      var fresh = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+      mine.token_hash = hash_(fresh);
+      mine.last_seen = mine.moved = new Date().toISOString();
+      save_(members);
+      return reply_(200, { member: mine.id, token: fresh, name: mine.name });
+    }
+    if (body.ask === true) {
+      var spots = members.rows.filter(function (m) { return sameName_(m.name, name); });
+      if (spots.length) return reply_(200, { spots: spots.map(function (m) { return { id: m.id, name: m.name, last_seen: m.last_seen }; }) });
+    }
     if (members.rows.length >= MAX_MEMBERS) return reply_(409, { error: 'The crew is full' });
     var now = new Date().toISOString();
     var id = 'm' + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
@@ -469,7 +491,12 @@ function crewSync_(body) {
 
     // This phone's last 2 weeks replace what the Sheet had for those 2 weeks (so deletes carry over).
     var workouts = table_('Workouts');
-    workouts.rows = workouts.rows.filter(function (r) { return !(r.member === me.id && r.date >= cutoff); });
+    // After a move to a new phone, workouts from before the move stay unless the phone sends one for that day.
+    var days = {};
+    sent.forEach(function (w) { days[w.date.slice(0, 10)] = true; });
+    workouts.rows = workouts.rows.filter(function (r) {
+      return !(r.member === me.id && r.date >= cutoff) || (me.moved && r.date < me.moved && !days[r.date.slice(0, 10)]);
+    });
     sent.forEach(function (w) {
       if (w.date < cutoff) return;
       workouts.rows.push({ member: me.id, id: w.id, date: w.date, title: w.title, exercises: w.exercises, sets: w.sets, bests: w.bests, updated: now });
@@ -479,13 +506,24 @@ function crewSync_(body) {
     var weeks = table_('Weeks');
     if (pts.length) {
       // Points from a phone that has them replace all of this person's weeks (so deleted workouts carry over).
+      // After a move to a new phone, weeks up to the move keep the better of the two, since the new phone may not have the old workouts.
+      var movedWeek = me.moved ? weekOf_(me.moved) : '';
+      var sum = function (r) { return r.pts_work === '' ? 0 : Number(r.pts_work) + Number(r.pts_plan) + Number(r.pts_best) + Number(r.pts_streak); };
+      var kept = {};
+      weeks.rows.forEach(function (r) { if (r.member === me.id && r.week <= movedWeek) kept[r.week] = r; });
       weeks.rows = weeks.rows.filter(function (r) { return r.member !== me.id; });
       if (!pts.some(function (p) { return p.week === week.week; })) pts.push({ week: week.week, real: week.done, work: 0, plan: 0, bests: 0, streak: 0 });
       pts.forEach(function (p) {
-        var cur = p.week === week.week;
+        var cur = p.week === week.week, old = kept[p.week];
+        if (old && sum(old) > p.work + p.plan + p.bests + p.streak) {
+          if (cur) { old.planned = week.planned; old.improved = week.improved; old.updated = now; }
+          return;
+        }
+        delete kept[p.week];
         weeks.rows.push({ member: me.id, week: p.week, done: cur ? week.done : '', planned: cur ? week.planned : '', improved: cur ? week.improved : '',
           streak: cur ? week.streak : '', updated: now, real: p.real, pts_work: p.work, pts_plan: p.plan, pts_best: p.bests, pts_streak: p.streak });
       });
+      Object.keys(kept).forEach(function (k) { weeks.rows.push(kept[k]); });
     } else {
       weeks.rows = weeks.rows.filter(function (r) { return !(r.member === me.id && r.week === week.week); });
       weeks.rows.push({ member: me.id, week: week.week, done: week.done, planned: week.planned, improved: week.improved, streak: week.streak, updated: now });

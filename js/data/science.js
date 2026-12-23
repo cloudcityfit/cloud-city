@@ -72,7 +72,9 @@ export const CARDS = {
     const { item, program, profile } = ctx;
     const goal = profile?.goal || program?.goal;
     const paras = [];
-    if (item.role === 'main') {
+    if (item.role === 'main' && EX[item.exId].load === 'bw') {
+      paras.push(`This is your main lift of the day. Harder work builds the most max strength, so when every set hits ${item.repHigh}, make it harder with a tougher version or some added weight instead of piling on reps.`);
+    } else if (item.role === 'main') {
       paras.push(`${item.repLow}–${item.repHigh} reps is heavy work. Heavy sets build the most max strength, and this is your main lift of the day.`);
     } else if (goal === 'health') {
       paras.push(`${item.repLow}–${item.repHigh} reps with a moderate weight: enough effort to build and keep strength, easy on your joints.`);
@@ -97,7 +99,8 @@ export const CARDS = {
       'Cloud City uses "add reps, then add weight". Keep the same weight and try to beat last time\'s reps.',
       'When every set reaches the top of the rep range, it\'s time to go up: about 5 lb for upper-body lifts and dumbbells, 10 lb for big leg lifts.',
       'Your reps drop a little after you go up. That\'s expected: you climb back to the top, then go up again.',
-      'Light dumbbells are different: 10 to 15 lb is a big jump, so you add 5 extra reps before moving up.',
+      'Light weights are different: 10 to 15 lb is a big jump, so you do extra reps first. The app works out how many, so you still land in your rep range after you go up.',
+      'Too hard? If every set falls under your rep range, the app says to go lighter, or offers an easier version you can switch to with one tap.',
       'After 3 or more weeks off, you start lighter and build back up.',
     ],
     refs: ['progression'],
@@ -151,7 +154,9 @@ export const CARDS = {
         'So your workouts use moderate weights, a few sets of each exercise, and every major muscle. It\'s enough to get the benefits without living at the gym.',
         'These studies show a link rather than proof, but the pattern is consistent across 16 long-term studies that followed people for years.']
       : ctx.profile.goal === 'strength'
-      ? ['Your first big lift of each day uses heavy sets of 3–6 reps, because heavy weights build the most max strength.', 'The rest of the workout builds muscle, which gives your strength room to grow.']
+      ? [ctx.program && !ctx.program.days.some((d) => d.items.some((it) => it.role === 'main' && it.repHigh <= 6))
+        ? 'Hard work builds the most max strength. Without heavy weights, that means tougher versions of each exercise: when every set hits the top of your reps, the app offers one.'
+        : 'Your first big lift of each day uses heavy sets of 3–6 reps, because heavy weights build the most max strength.', 'The rest of the workout builds muscle, which gives your strength room to grow.']
       : ctx.profile.goal === 'fatloss'
         ? ['The plan is the same kind of training as for building muscle: hard sets, heavy enough to matter.', 'Your diet takes care of the fat; the lifting keeps your strength climbing while you do it.']
         : ['Moderate reps, sets stopped a few reps short of failure, and enough hard sets for each muscle every week: the most reliable recipe for muscle growth.'],

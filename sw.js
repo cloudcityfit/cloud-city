@@ -2,7 +2,7 @@
 // Bump VERSION whenever any app file changes, so phones pick up the new files.
 const VERSION = 'cc-v1.0.0';
 const FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fonts/barlow-condensed-700.woff2', 'fonts/barlow-condensed-800.woff2',
   'js/app.js', 'js/clouds.js', 'js/crew.js', 'js/store.js', 'js/engine/program.js', 'js/engine/progress.js', 'js/engine/points.js', 'js/engine/restore.js',
   'js/data/exercises.js', 'js/data/science.js', 'js/data/videos.js',
   'img/sky.webp', 'img/logo-cloud-city-black.webp', 'img/logo-cloud-city.svg', 'img/icons/today.svg', 'img/icons/progress.svg', 'img/icons/crew.svg', 'img/icons/me.svg', 'img/cloudman-glow.webp', 'img/cloudman-captain.webp', 'img/crew-handshake.webp', 'img/cloud-face.png', 'img/cloudman-flex.webp', 'img/cloudman-best.webp', 'img/cloudman-rest.webp', 'img/cloudman-waiting.webp', 'img/cloudman-king.webp', 'img/cloudman-stand.webp',

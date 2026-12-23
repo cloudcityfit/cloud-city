@@ -265,6 +265,53 @@ const ONE_SIDED = {
   side: ['bandLateralWalk', 'birdDog'],
 };
 for (const [side, ids] of Object.entries(ONE_SIDED)) for (const id of ids) EX[id].each = side;
+// Held as ONE dumbbell or kettlebell, so the weight typed is the whole weight. Every other dumbbell lift uses a pair.
+for (const id of ['gobletSquat', 'kbGobletSquat', 'kbRdl', 'dbHipThrust', 'kbSwing', 'dbPullover', 'cyclistSquat', 'dbLegCurl', 'dbOhExt']) EX[id].one = true;
+// Lifts on a full-size bar: the weight typed includes the bar, so 45 lb is as light as they go.
+export const EMPTY_BAR = 45;
+for (const ex of EXERCISES) if (ex.load === 'bb' && ex.needs.some((n) => n === 'barbell' || n === 'trapBar') && !['landmineSquat', 'landminePress', 'tBarRow'].includes(ex.id)) ex.bar = true;
+
+// What to type in the weight box, for lifts where it isn't obvious.
+export function weightNote(ex) {
+  if (ex.bar) return ex.id === 'trapBarDeadlift' ? 'Count the bar too. Most trap bars weigh 45 to 60 lb.' : 'Count the bar too: an empty bar is 45 lb.';
+  if (ex.needs.includes('ezBar')) return 'Count the bar too. Most EZ bars weigh 15 to 25 lb.';
+  if (ex.load === 'bb') return "Count only the plates you add, not the bar.";
+  if (ex.one) return `Type the weight of the one ${ex.needs.includes('kettlebells') ? 'kettlebell' : 'dumbbell'} you hold.`;
+  if (ex.load === 'db' && !ex.custom) return oneAtATime(ex) ? `One ${ex.needs.includes('kettlebells') ? 'kettlebell' : 'dumbbell'}, one arm at a time. Type its weight.` : 'Type the weight of one dumbbell, not both added up.';
+  return null;
+}
+const oneAtATime = (ex) => ex.each === 'arm' && ex.id !== 'renegadeRow';
+// The label above the weight box.
+export const weightLabel = (ex) => (ex.assist ? 'lb help' : ex.bar ? 'lb with bar' : ex.load === 'db' ? (ex.one || oneAtATime(ex) ? 'lb' : 'lb each') : ex.pack ? 'pack lb' : ex.load === 'bw' ? '+ lb' : 'lb');
+
+// Easier and harder versions, best first. Offered when every set falls under the rep range, or when every set tops it.
+const NO_BAR_SQUAT = ['gobletSquat', 'kbGobletSquat', 'legPress', 'hackSquat', 'bwSquat'];
+const NO_BAR_PRESS = ['dbBench', 'machineChestPress', 'dbFloorPress', 'bandChestPress', 'inclinePushUp'];
+const NO_BAR_HINGE = ['dbRdl', 'kbRdl', 'cablePullThrough', 'gluteBridge'];
+export const EASIER = {
+  pullUp: ['assistedPullUp', 'latPulldown', 'cablePulldown', 'bandPulldown', 'invertedRow', 'doorwayRow'], chinUp: ['assistedPullUp', 'latPulldown', 'cablePulldown', 'bandPulldown', 'invertedRow', 'doorwayRow'],
+  invertedRow: ['bandRow', 'doorwayRow'], renegadeRow: ['bentOverDbRow'], backpackRow: ['doorwayRow'],
+  dips: ['pushUp', 'inclinePushUp', 'chairDip'], pushUp: ['inclinePushUp'], declinePushUp: ['pushUp', 'inclinePushUp'], diamondPushUp: ['bandPushdown', 'chairDip', 'inclinePushUp'], chairDip: ['bandPushdown', 'inclinePushUp'],
+  pikePushUp: ['bandOhp', 'backpackPress', 'inclinePushUp'], elevatedPike: ['pikePushUp', 'bandOhp', 'backpackPress'],
+  bwSplitSquat: ['reverseLunge', 'bwSquat'], reverseLunge: ['bwSquat'], stepUp: ['bwSquat'], sissySquat: ['spanishSquat', 'bwSquat'], reverseNordic: ['spanishSquat', 'bwSquat'],
+  slRdl: ['slGluteBridge', 'gluteBridge'], slGluteBridge: ['gluteBridge'], nordicCurl: ['ballLegCurl', 'bandLegCurl', 'slidingLegCurl'], slidingLegCurl: ['ballLegCurl', 'bandLegCurl', 'gluteBridge'],
+  slCalfRaise: ['calfRaise'], backExtension: ['superman', 'birdDog'], benchReverseHyper: ['superman', 'birdDog'], ballBackExt: ['superman', 'birdDog'],
+  hangingLegRaise: ['hangingKneeRaise', 'captainsChair', 'reverseCrunch'], hangingKneeRaise: ['captainsChair', 'reverseCrunch', 'crunch'], captainsChair: ['reverseCrunch', 'crunch'], abRollout: ['deadBug', 'crunch'], legRaise: ['reverseCrunch', 'crunch'], reverseCrunch: ['crunch', 'deadBug'],
+  // Lifts where even the empty bar is too heavy
+  backSquat: NO_BAR_SQUAT, frontSquat: NO_BAR_SQUAT, benchPress: NO_BAR_PRESS, closeGripBench: ['pushdown', 'bandPushdown', ...NO_BAR_PRESS], inclineBench: ['inclineDbPress', ...NO_BAR_PRESS],
+  ohp: ['dbShoulderPress', 'standingDbPress', 'machineShoulderPress', 'landminePress', 'kbPress', 'bandOhp'],
+  deadlift: NO_BAR_HINGE, trapBarDeadlift: NO_BAR_HINGE, rdl: NO_BAR_HINGE, hipThrust: ['dbHipThrust', 'gluteBridge'],
+  barbellRow: ['cableRow', 'machineRow', 'dbRow', 'bentOverDbRow', 'kbRow', 'bandRow', 'doorwayRow'], barbellCurl: ['ezCurl', 'dbCurl', 'cableCurl', 'bandCurl', 'backpackCurl'],
+};
+export const HARDER = {
+  inclinePushUp: ['pushUp', 'declinePushUp'], pushUp: ['declinePushUp', 'dips'], chairDip: ['dips', 'diamondPushUp'], pikePushUp: ['elevatedPike'], assistedPullUp: ['pullUp', 'chinUp'],
+  doorwayRow: ['invertedRow', 'backpackRow'], bwSquat: ['reverseLunge', 'bwSplitSquat'], reverseLunge: ['bwSplitSquat'], stepUp: ['bwSplitSquat'],
+  gluteBridge: ['slGluteBridge'], slidingLegCurl: ['nordicCurl'], calfRaise: ['slCalfRaise'],
+  crunch: ['reverseCrunch', 'legRaise'], deadBug: ['reverseCrunch', 'legRaise'], reverseCrunch: ['hangingKneeRaise', 'legRaise'], captainsChair: ['hangingLegRaise'], hangingKneeRaise: ['hangingLegRaise'],
+};
+// Many people can't do a full set of these the first time, so an easier one is offered right away.
+export const TOUGH = new Set(['pullUp', 'chinUp', 'dips', 'pushUp', 'declinePushUp', 'diamondPushUp', 'pikePushUp', 'elevatedPike', 'nordicCurl', 'hangingLegRaise']);
+
 // "8–12", or "8–12 each leg".
 export const repsText = (it) => `${it.repLow}–${it.repHigh}${EX[it.exId]?.each ? ` each ${EX[it.exId].each}` : ''}`;
 export const repsLong = (it) => `${it.repLow}–${it.repHigh} reps${EX[it.exId]?.each ? ` each ${EX[it.exId].each}` : ''}`;
