@@ -4,7 +4,7 @@
 import { store } from './store.js';
 import { newBests, weekly, weekKey, improvementThisWeek } from './engine/progress.js';
 import { cleanDayName } from './engine/program.js';
-import { weekPoints, planInWeek, logPlan, seedPlanLog } from './engine/points.js';
+import { weekPoints, planInWeek, logPlan, seedPlanLog, countsAsWorkout } from './engine/points.js';
 
 export const HELPER_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
 // Testing on this PC only: a stand-in helper can be named in localStorage 'cc:dev:helper'. Ignored on the live site.
@@ -73,7 +73,7 @@ export function pointsFrom(id, now = new Date()) {
 export function weekStats(now = new Date(), pts = myPoints(now)) {
   const workouts = store.workouts.filter((w) => w && w.date && Array.isArray(w.entries));
   const planned = plannedDays(now);
-  const wk = weekly(workouts, planned, now);
+  const wk = weekly(workouts, planned, now, countsAsWorkout);
   const imp = improvementThisWeek(workouts, now);
   return {
     week: weekKey(now),

@@ -121,4 +121,16 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
   return { weeks, now: nowKey, streak, pass: { ready, back: ready ? 0 : lastPass + PTS.passEvery - i, usingNow } };
 }
 
+// How this week's streak stands. today: true while today can still add a workout (one a day counts).
+// need: workouts still missing. left: days that can still add one. Returns null when there is nothing to warn about, else
+// { kind: 'lost' (too few days left), 'today' (every day left is needed, starting today), 'soon' (one spare day, or it starts tomorrow), need, left, trainedToday }.
+export function streakRisk(pts, planned, workouts, now = new Date()) {
+  const week = pts.weeks[pts.weeks.length - 1];
+  if (!pts.streak || week.hit || pts.pass.usingNow) return null;
+  const trainedToday = workouts.some((w) => countsAsWorkout(w) && dayKey(w.date) === dayKey(now));
+  const need = planned - week.real, left = 7 - ((new Date(now).getDay() + 6) % 7) - (trainedToday ? 1 : 0);
+  const kind = need > left ? 'lost' : need === left ? (trainedToday ? 'soon' : 'today') : need === left - 1 && planned <= 4 ? 'soon' : null;
+  return kind && { kind, need, left, trainedToday };
+}
+
 export const totalOf = (w) => w.work + w.plan + w.bests + w.streak;

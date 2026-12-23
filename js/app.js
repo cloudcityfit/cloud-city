@@ -9,7 +9,7 @@ import {
   suggestion, lastEntry, history, change, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek, weeksAway, oddNumbers,
   improvementThisWeek, weekKey, strengthLine, totalLifted, workoutMinutes, minutesTrained,
 } from './engine/progress.js';
-import { PTS, countsAsWorkout } from './engine/points.js';
+import { PTS, countsAsWorkout, streakRisk } from './engine/points.js';
 import { validBackup, compareBackup, mergeBackup } from './engine/restore.js';
 
 // The photo helper (same Google Apps Script as Cloud Crew) holds the Anthropic key and asks Claude
@@ -39,7 +39,49 @@ function h(tag, props, ...kids) {
   return el;
 }
 
-const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
+const go = (hash) => nav(() => { if (location.hash === hash) render(); else location.hash = hash; });
+
+// ---------- the phone's Back gesture ----------
+// Every open sheet adds one history entry ({ sheet: 1 }, { sheet: 2 }...), so Back closes the top sheet instead of leaving the
+// screen. When a sheet is closed another way, settle() takes its entry out again; nav() does that before going anywhere.
+let sheets = []; // open sheets, oldest first: { bg, dirty }
+let settling = false, afterSettle = null, settleTimer = null;
+const sheetDepth = () => window.history.state?.sheet || 0;
+const pushSheet = () => window.history.pushState({ ...window.history.state, sheet: sheets.length }, '');
+function settle(then) {
+  if (then) afterSettle = then;
+  if (settling) return;
+  const extra = sheetDepth() - sheets.length;
+  if (extra <= 0) { const f = afterSettle; afterSettle = null; if (f) f(); return; }
+  settling = true;
+  window.history.go(-extra);
+  settleTimer = setTimeout(() => { settling = false; window.history.replaceState({ ...window.history.state, sheet: sheets.length }, ''); settle(); }, 600); // never leave a tap hanging
+}
+function dropSheet(s) { s.bg.remove(); sheets = sheets.filter((x) => x !== s); }
+function nav(fn) { [...sheets].forEach(dropSheet); settle(fn); }
+const LEAVE = 'Leave without saving?';
+window.addEventListener('popstate', () => {
+  if (settling) {
+    clearTimeout(settleTimer); settling = false;
+    if (sheets.length > sheetDepth()) pushSheet(); // another sheet opened in the meantime
+    return settle();
+  }
+  while (sheets.length > sheetDepth()) {
+    const s = sheets[sheets.length - 1];
+    if (s.dirty?.() && !confirm(LEAVE)) { pushSheet(); return; }
+    dropSheet(s);
+  }
+  settle(); // came back onto the entry of a sheet that is long closed: step over it
+});
+// Screens with unsaved changes set this while they are open: { hash, dirty }. Leaving any way asks first.
+let guard = null;
+window.addEventListener('hashchange', () => {
+  if (guard && location.hash !== guard.hash) {
+    if (guard.dirty() && !confirm(LEAVE)) { window.history.pushState(null, '', guard.hash); return; } // stays put; the screen was never redrawn
+    guard = null;
+  }
+  render();
+});
 
 function toast(msg) {
   const t = h('div', { class: 'toast', role: 'status' }, msg);
@@ -135,12 +177,16 @@ function fmtDate(iso, opts = { weekday: 'short', month: 'short', day: 'numeric' 
 function sheet(...content) { return openSheet({}, ...content); }
 
 // closeLabel: text of the bottom button, or null for none (the sheet supplies its own buttons).
-function openSheet({ closeLabel = 'Got it' } = {}, ...content) {
-  const close = () => bg.remove();
-  const bg = h('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) close(); } },
+// dirty: says if there are unsaved changes; then Back and a tap outside ask first.
+function openSheet({ closeLabel = 'Got it', dirty = null } = {}, ...content) {
+  const close = () => { dropSheet(me); setTimeout(settle, 0); };
+  const bg = h('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg && (!dirty?.() || confirm(LEAVE))) close(); } },
     h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'grab' }), ...content,
       closeLabel ? h('button', { class: 'btn block', style: 'margin-top:20px', onclick: close }, closeLabel) : null));
   document.body.append(bg);
+  const me = { bg, dirty };
+  sheets.push(me);
+  if (!settling && sheetDepth() < sheets.length) pushSheet();
   return close;
 }
 
@@ -264,7 +310,8 @@ function createExercise({ onDone, edit = null }) {
     close(); onDone(id);
   };
 
-  const close = openSheet({ closeLabel: 'Cancel' },
+  const typed = () => JSON.stringify([name.value.trim(), group.value, load.value, photo]), start = typed();
+  const close = openSheet({ closeLabel: 'Cancel', dirty: () => typed() !== start },
     h('h2', {}, edit ? 'Edit your machine' : 'Add a machine from your gym'),
     h('p', { class: 'small muted', style: 'margin-top:6px' }, edit ? 'Your past workouts with it stay and show the new name.' : PHOTO_AI_URL ? 'Snap the machine and Cloud Captain names it for you.' : 'Snap the machine so you know it later, then fill in three boxes.'),
     h('div', { style: 'margin-top:14px' }, pic, photoBtns, camera, gallery, codeRow, idBtn, status, match),
@@ -439,11 +486,12 @@ function showPastProgram(p) {
 function editPlanDay(dayIdx) {
   const prog = store.program, day = prog.days[dayIdx];
   const items = day.items.map((x) => ({ ...x }));
+  const snap = () => JSON.stringify(items.map((x) => [x.exId, x.sets])), start = snap();
   const empty = h('p', { class: 'small muted', style: 'margin-top:12px' }, 'No exercises yet. Tap + Add exercise.');
   const sync = () => { empty.hidden = items.length > 0; };
   const list = reorderList(items, { sets: true, onRemove: (i) => { items.splice(i, 1); list.redraw(); sync(); } });
   sync();
-  const close = openSheet({ closeLabel: null },
+  const close = openSheet({ closeLabel: null, dirty: () => snap() !== start },
     h('h2', {}, `Edit ${dayTitle(prog.days, dayIdx)}`),
     h('p', { class: 'small muted', style: 'margin-top:4px' }, 'Drag ☰ to change the order. − and + change the sets. ✕ removes an exercise.'),
     list, empty,
@@ -452,6 +500,51 @@ function editPlanDay(dayIdx) {
     h('div', { class: 'row', style: 'margin-top:20px' },
       h('button', { class: 'btn grow', onclick: () => close() }, 'Cancel'),
       h('button', { class: 'btn primary grow', onclick: () => { const p = store.program; p.days[dayIdx].items = items.map(planItem); store.program = p; close(); toast('Plan saved'); render(); } }, 'Save')));
+}
+
+// ---------- one exercise, looked at outside a workout ----------
+// A tappable line in the Today and My plan lists. at: { dayIdx, idx } = its spot in the plan, or {} for a workout in progress.
+function exRow(it, at) {
+  return h('li', { class: 'tap' }, h('button', { class: 'ex-row', 'aria-label': `${EX[it.exId].name}, details`, onclick: () => showExercise(it, at) },
+    h('span', { class: 'grow' }, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
+}
+
+const lastLine = (last, ex) => `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb${ex.assist ? ' help' : ''}` : ' reps'}`; // same order as the workout boxes: sets, then lb. – = a skipped set
+
+function showExercise(it, { dayIdx = null, idx = null } = {}) {
+  const ex = EX[it.exId], last = lastEntry(ex.id, store.workouts), best = allTimeBest(ex.id, store.workouts);
+  const swap = () => swapSheet(it, store.program.days[dayIdx].items, {
+    note: store.draft?.dayIdx === dayIdx ? 'This changes your plan from next time on. The workout you have in progress stays as it is.' : 'This changes your plan from now on.',
+    onPick: (exId) => {
+      const p = store.program;
+      p.days[dayIdx].items[idx] = swapItem(p.days[dayIdx].items[idx], exId, p.goal);
+      store.program = p; toast(`${EX[exId].name} is in your plan`); render();
+    } });
+  openSheet({ closeLabel: 'Close' },
+    h('div', { class: 'row between' }, h('div', { class: 'grow' }, h('h2', {}, ex.name), h('p', { class: 'small muted', style: 'margin-top:4px' }, `${plural(it.sets, 'set')} of ${repsLong(it)}`)),
+      whyButton(['exercise', 'setsReps', 'progression'], ctxFor({ item: it }))),
+    ex.photo ? h('img', { class: 'cx-big', src: ex.photo, alt: ex.name, style: 'margin-top:12px' }) : null,
+    last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, lastLine(last, ex)), h('span', { class: 'small muted' }, relDay(last.date)))
+      : h('p', { class: 'small muted', style: 'margin-top:12px' }, "You haven't logged this one yet."),
+    best ? h('p', { class: 'small muted', style: 'margin-top:8px' }, `Best set: ${fmtSet(best)}`) : null,
+    h('a', { class: 'btn primary block', style: 'margin-top:16px', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to video'),
+    idx != null ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: swap }, '🔁 Swap it in my plan') : null,
+    last ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => go('#/progress/' + ex.id) }, 'See every session') : null);
+}
+
+// The list of exercises that can take this one's place. dayItems: the rest of that day, so nothing shows up twice.
+function swapSheet(it, dayItems, { note = null, top = null, onPick }) {
+  const profile = store.profile, workouts = store.workouts;
+  const same = swapOptions(it, profile, dayItems), opts = same.length ? same : closeSwaps(it, profile, dayItems);
+  if (!opts.length) {
+    sheet(h('h2', {}, 'No swaps available'), h('p', { class: 'muted', style: 'margin-top:8px' }, 'Nothing else in your equipment list trains the same muscles. Add more under Me → My equipment.'));
+    return;
+  }
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, `Swap ${EX[it.exId].name}`),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, (same.length ? 'These train the same muscles with your equipment.' : 'Nothing else you have trains exactly the same muscles. These come closest.') + (note ? ' ' + note : '')),
+    top,
+    opts.map((ex) => h('button', { class: 'opt', onclick: () => { close(); onPick(ex.id); } }, ex.name,
+      lastEntry(ex.id, workouts) ? h('div', { class: 'small muted' }, `Last: ${fmtSet(bestSet(lastEntry(ex.id, workouts)))}`) : null)));
 }
 
 function whyButton(keys, ctx, size = '') {
@@ -549,7 +642,7 @@ function render() {
   if (location.hash !== '#/equipment') gear = null;
   if (!location.hash.startsWith('#/crew')) crewAll = false;
   if (!location.hash.startsWith('#/progress')) liftsAll = false;
-  document.querySelectorAll('.sheet-bg').forEach((s) => s.remove());
+  if (sheets.length) { [...sheets].forEach(dropSheet); setTimeout(settle, 0); }
   const [, route, param] = (location.hash || '#/today').split('/');
   if (!store.profile || !store.program) {
     if (route !== 'setup') {
@@ -588,7 +681,39 @@ function setupStepFromHash() {
   return route === 'setup' ? Math.min(5, Math.max(0, Number(param) || 0)) : 0;
 }
 
+// iPhone, before anything is typed: the home screen app keeps its own separate storage, so a setup done in Safari would have to be
+// done again there, and the crew code from the invite link would be gone. So the home screen comes first, with the code on show.
+function renderHomeFirst() {
+  const code = store.crewCode, link = document.querySelector('link[rel="manifest"]');
+  if (code) {
+    // Without the manifest an iPhone saves the page's own address, so the crew code can travel along. If it doesn't, the code is on the screen.
+    link?.remove();
+    window.history.replaceState(null, '', `${location.pathname}?crew=${encodeURIComponent(code)}#/today`);
+  }
+  const copy = () => navigator.clipboard.writeText(code).then(() => toast('Crew code copied'), () => toast("Couldn't copy it. Write it down."));
+  const stay = () => {
+    if (link && !link.isConnected) document.head.append(link);
+    sessionStorage.setItem('cc:inSafari', '1');
+    window.history.replaceState({ setupStep: 0 }, '', location.pathname + '#/setup/0');
+    renderSetup();
+  };
+  mount([
+    topbar(),
+    h('img', { class: 'mascot', src: 'img/cloudman-flex.webp', alt: 'Cloud City mascot flexing', style: 'max-width:50%;margin:4px auto 14px' }),
+    h('h1', { class: 'center' }, 'First, put Cloud City on your home screen'),
+    h('p', { class: 'muted center', style: 'margin:8px 0 18px' }, 'On iPhone, that keeps your workouts from getting erased. Then you only set up once.'),
+    h('div', { class: 'card' }, h('ol', { class: 'steps home-steps' },
+      h('li', {}, 'Tap the ', h('b', {}, 'Share'), ' button (square with an arrow). No Share button? Tap ', h('b', {}, '•••'), ' first.'),
+      h('li', {}, 'Scroll down and tap ', h('b', {}, 'Add to Home Screen'), ', then ', h('b', {}, 'Add'), '.'),
+      h('li', {}, 'Open Cloud City from your home screen and set it up there.'))),
+    code ? h('div', { class: 'card row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Your crew code'), h('div', { class: 'crew-code' }, code),
+      h('div', { class: 'tiny muted', style: 'margin-top:4px' }, 'In case Cloud Crew asks for it.')), h('button', { class: 'btn small', onclick: copy }, 'Copy')) : null,
+    h('div', { class: 'center', style: 'margin-top:14px' }, h('button', { class: 'linkbtn', onclick: stay }, 'Set up here in the browser instead')),
+  ], { view: 'home-first' });
+}
+
 function renderSetup() {
+  if (isIOS && !standalone() && !store.profile && setupStepFromHash() === 0 && !sessionStorage.getItem('cc:inSafari')) return renderHomeFirst();
   if (!setupState) {
     const saved = sessionStorage.getItem('cc:setup'); // survives a reload mid-setup
     const p = store.profile;
@@ -700,7 +825,9 @@ function renderEquipment() {
   if (!gear) gear = { equipment: [...p.equipment], dumbbellMax: p.dumbbellMax || '' };
   const d = gear;
   const snap = (x) => JSON.stringify([[...x.equipment].sort(), Number(x.dumbbellMax) || 0]);
+  guard = { hash: '#/equipment', dirty: () => snap(d) !== snap(p) };
   const save = () => {
+    guard = null;
     const next = { ...p, equipment: d.equipment, dumbbellMax: d.dumbbellMax ? Number(d.dumbbellMax) : null };
     const opened = EXERCISES.filter((ex) => !ex.hidden && isAvailable(ex, next) && !isAvailable(ex, p)).length;
     const lost = (it) => isAvailable(EX[it.exId], p) && !isAvailable(EX[it.exId], next); // in the plan, but needs something just taken off the list
@@ -725,7 +852,7 @@ function renderEquipment() {
       h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); done('Equipment saved. Plan left as it is'); } }, 'Leave my plan alone'));
   };
   mount([
-    topbar('My equipment', () => { if (snap(d) === snap(p) || confirm('Leave without saving?')) go('#/me'); }),
+    topbar('My equipment', () => { if (snap(d) === snap(p) || confirm(LEAVE)) { guard = null; go('#/me'); } }),
     h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Tap everything at your gym. Your plan stays the same, and anything new shows up under 🔁 Swap and + Add exercise.'),
     equipmentPicker(d, renderEquipment),
     noBackWarning(d),
@@ -775,10 +902,11 @@ function renderPlan(isNew) {
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Goal'), h('b', {}, goalName)), whyButton(['goal'], ctxFor())),
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Program length'), h('b', {}, isNew ? '8 weeks' : week > 8 ? '8 weeks done 🎉' : `Week ${week} of 8`)), whyButton(['programLength'], ctxFor())),
       !isNew && week > 8 ? h('button', { class: 'btn primary block', onclick: () => newRoutine() }, 'Get a new routine') : null),
+    h('p', { class: 'small muted', style: 'margin:14px 2px 0' }, 'Tap an exercise to see how it\'s done or swap it.'),
     p.days.map((d, di) => h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('div', {}, h('h3', {}, dayTitle(p.days, di)), h('span', { class: 'small muted' }, `~${estimateMinutes(d)} min`)),
         h('button', { class: 'btn small', onclick: () => editPlanDay(di) }, '✎ Edit')),
-      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`)))))),
+      h('ul', { class: 'exlist' }, d.items.map((it, i) => exRow(it, { dayIdx: di, idx: i }))))),
     !isNew && store.pastPrograms.length ? [h('div', { class: 'section-title' }, 'Past routines'),
       h('p', { class: 'small muted', style: 'margin:-4px 0 8px' }, 'Tap one to look at it or switch back to it.'),
       store.pastPrograms.map((pp) => h('button', { class: 'opt', onclick: () => showPastProgram(pp) }, programLabel(pp),
@@ -797,7 +925,7 @@ function newRoutine(stalled = []) {
       h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => { close(); go('#/equipment'); } }, 'My equipment'));
     return;
   }
-  if (!confirm(`Start a new routine? You keep ${stalled.length ? 'your other main lifts' : 'your main lifts'} and get new exercises around them.${store.draft ? ' Your workout in progress will be thrown away.' : ''} Your history and bests stay, and you can switch back anytime under My plan → Past routines.`)) return;
+  if (!confirm(`Start a new routine? You keep ${stalled.length ? 'your other main lifts' : 'your main lifts'} and any changes you made to the plan, and get new exercises around them.${store.draft ? ' Your workout in progress will be thrown away.' : ''} Your history and bests stay, and you can switch back anytime under My plan → Past routines.`)) return;
   switchProgram(next);
   sessionStorage.removeItem('cc:fromSetup'); // Back goes to Today, not into setup
   go('#/plan/new');
@@ -848,20 +976,20 @@ function backupCard(workouts) {
 }
 
 // The cloud man on Today matches the moment: crowned after winning the crew week, asleep on a rest pass,
-// arms crossed when the streak ends tonight, flexing the rest of the time.
-function todayMascot(rest) {
+// arms crossed when the streak needs a workout today, flexing the rest of the time.
+function todayMascot(risk) {
   const pass = myPoints().pass;
   if (pass.usingNow) return 'img/cloudman-rest.webp';
-  if (rest.urgent) return 'img/cloudman-waiting.webp';
+  if (risk?.kind === 'today') return 'img/cloudman-waiting.webp';
   if (recapDue() && store.crewFeed && champsOf(crewPoints()).some((c) => c.member === store.crewMember.id)) return 'img/cloudman-king.webp';
   return 'img/cloudman-flex.webp';
 }
 
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   || (location.hostname === '127.0.0.1' && localStorage.getItem('cc:dev:ios') === '1'); // test switch, this PC only
+const standalone = () => matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
 function installCard() {
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (standalone) return null;
+  if (standalone()) return null;
   if (!isIOS) {
     if (store.installHintDismissed) return null;
     const dismiss = () => { store.installHintDismissed = true; render(); };
@@ -891,8 +1019,9 @@ function installCard() {
 
 function renderToday() {
   const profile = store.profile, program = store.program, workouts = store.workouts, draft = store.draft;
-  const wk = weekly(workouts, plannedDays());
-  const streak = myPoints().streak; // counts the rest pass, same as the crew board
+  const wk = weekly(workouts, plannedDays(), new Date(), countsAsWorkout);
+  const pts = myPoints(), streak = pts.streak; // counts the rest pass, same as the crew board
+  const risk = streakRisk(pts, plannedDays(), workouts), warn = risk && risk.kind !== 'soon';
   const rest = restPassState();
   const nextIdx = store.nextDay % program.days.length;
   const day = program.days[nextIdx];
@@ -918,7 +1047,7 @@ function renderToday() {
 
   mount([
     topbar(),
-    h('div', { class: 'hello' }, h('img', { src: todayMascot(rest), alt: '', style: 'width:104px' }),
+    h('div', { class: 'hello' }, h('img', { src: todayMascot(risk), alt: '', style: 'width:104px' }),
       h('div', {}, h('h1', {}, `Hey ${profile.name}`), h('p', { class: 'muted' }, wk.thisWeek >= wk.planned ? 'Week done. Nice work! ☁️' : away >= 3 ? 'Welcome back! Your weights start a little lighter.' : 'Ready to get stronger?'))),
     h('div', { class: 'card', style: 'margin-top:16px' },
       h('div', { class: 'row between' },
@@ -927,26 +1056,29 @@ function renderToday() {
           h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
         h('div', { class: 'row' }, h('div', { class: 'center' }, h('div', { style: 'font-size:22px;font-weight:800' }, `🔥 ${streak}`), h('div', { class: 'tiny muted' }, `week streak`)),
           whyButton(['streak'], ctxFor(), 'sm'))),
+      risk?.kind === 'soon' ? h('p', { class: 'small', style: 'margin-top:10px;color:var(--accent)' }, `${plural(risk.need, 'more workout')} by Sunday ${risk.need === 1 ? 'keeps' : 'keep'} your ${streak}-week streak. ${plural(risk.left, 'day')} left${risk.trainedToday ? ' after today' : ''}.`) : null,
+      wk.short ? h('p', { class: 'small muted', style: 'margin-top:8px' }, `${wk.short === 1 ? 'One short workout' : `${wk.short} short workouts`} didn't count this week. It takes at least ${PTS.minExercises} exercises and ${PTS.minSets} sets.`) : null,
       program.daysPerWeek !== wk.planned ? h('p', { class: 'tiny muted', style: 'margin-top:8px' }, `Your new ${program.daysPerWeek}-day plan starts counting ${new Date().getDay() === 1 ? 'next Monday' : 'Monday'}.`) : null),
-    rest.urgent ? restPassCard(rest) : null, // Sunday with the streak at risk
+    warn ? streakCard(risk, pts) : null,
     h('div', { class: 'section-title' }, (draft ? 'In progress' : 'Next up') + (wk.thisWeek < wk.planned ? ` · workout ${wk.thisWeek + 1} of ${wk.planned}` : '')),
     h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('h2', {}, dayTitle(program.days, draft ? draft.dayIdx : nextIdx)),
         h('span', { class: 'small muted' }, `~${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min`)),
       draft && !sameDay(draft.startedAt, new Date()) ? h('p', { class: 'small', style: 'margin-top:6px;color:var(--accent)' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
       h('button', { class: 'btn primary block', style: 'margin:12px 0 6px', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
-      h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`)))),
+      h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it, i) => exRow(it, draft ? {} : { dayIdx: nextIdx, idx: i }))),
       draft ? null : h('div', { class: 'center' }, h('button', { class: 'linkbtn', onclick: otherDays }, 'Do a different workout'))),
     h('div', { class: 'center', style: 'margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => go('#/plan') }, `See my whole plan · ${week > 8 ? '8 weeks done' : `week ${week} of 8`}`)),
     isIOS ? installCard() : null,
     crewCards(),
-    rest.urgent ? null : restPassCard(rest),
+    warn && pts.pass.ready ? null : restPassCard(rest), // the warning has its own rest pass button
     offer,
     backupCard(workouts),
     isIOS ? null : installCard(),
   ], { tabs: 'today' });
 }
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const longDay = (d) => fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' }); // "Sunday, Dec 20"
 
@@ -966,7 +1098,7 @@ const weightLabel = (ex) => (ex.assist ? 'lb help' : ex.load === 'db' ? 'lb each
 // Asks about numbers that look like a typo before they are saved. cardOf: finds the exercise's card, to jump to the box.
 function askOdd(odd, onRight, cardOf) {
   const say = (o) => (o.kind === 'weight' ? `${o.value.toLocaleString('en-US')} lb` : `${o.value} reps`);
-  const usual = (o) => (o.usual ? `Your most so far is ${o.kind === 'weight' ? `${fmtW(o.usual)} lb` : `${o.usual} reps`}.` : 'That looks high for a first time.');
+  const usual = (o) => (o.low ? `Last time was ${fmtW(o.usual)} lb.` : o.usual ? `Your most so far is ${o.kind === 'weight' ? `${fmtW(o.usual)} lb` : `${o.usual} reps`}.` : 'That looks high for a first time.');
   const close = openSheet({ closeLabel: null }, h('h2', {}, odd.length === 1 ? `Did you mean ${say(odd[0])}?` : 'Did you mean these?'),
     odd.map((o) => h('div', { style: 'margin-top:12px' }, h('b', {}, EX[o.exId].name + (odd.length > 1 ? `: ${say(o)}` : '')), h('div', { class: 'small muted' }, `${o.kind === 'reps' ? `Set ${o.set + 1}. ` : ''}${usual(o)}`))),
     h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => {
@@ -977,6 +1109,9 @@ function askOdd(odd, onRight, cardOf) {
     h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); onRight(); } }, odd.length === 1 ? "Yes, that's right" : "Yes, they're right"));
 }
 
+// Weight boxes: digits and one dot.
+const cleanWeight = (s) => s.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+
 // Typed boxes → saved entries. Exercises with no reps are left out; missing = the first one that still needs a weight.
 function entriesFrom(items) {
   const entries = [];
@@ -985,7 +1120,7 @@ function entriesFrom(items) {
     const reps = it.reps.map((r) => (r === '' ? 0 : Number(r)));
     if (!reps.some((r) => r > 0)) return;
     const load = EX[it.exId]?.load;
-    let weight = it.weight === '' ? null : Number(it.weight);
+    let weight = it.weight === '' || isNaN(Number(it.weight)) ? null : Number(it.weight); // a lone "." is no weight
     if (weight == null) { if (load === 'bw' || load === 'band') weight = 0; else if (missing == null) missing = idx; }
     entries.push({ exId: it.exId, slot: it.slot, weight, reps, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh });
   });
@@ -1065,7 +1200,7 @@ function renderWorkout() {
         placeholder: lastReps[si] ? String(lastReps[si]) : '', maxlength: 3,
         oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, ''); it.reps[si] = e.target.value; touch(); markDone(); } })));
     const weightInput = h('input', { inputmode: 'decimal', 'aria-label': `${ex.name} weight`, value: it.weight, placeholder: weightPh, maxlength: 5,
-      oninput: (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, ''); it.weight = e.target.value; e.target.classList.remove('error'); touch(); } });
+      oninput: (e) => { e.target.value = cleanWeight(e.target.value); it.weight = e.target.value; e.target.classList.remove('error'); touch(); } });
 
     const notes = notesBlock(ex);
     el.append(...[
@@ -1073,7 +1208,7 @@ function renderWorkout() {
         h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name, ex.custom && !ex.hidden ? h('button', { class: 'linkbtn small ex-fix', 'aria-label': `Edit ${ex.name}`, onclick: () => editCustom(ex.id, () => renderWorkout()) }, '✎ Edit') : null),
         h('div', { class: 'ex-target' }, setStepper(it, (n) => { if (changeSets(it, n)) { save(); renderWorkout(); } }), `${repsLong(it)}`)),
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
-      last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb${ex.assist ? ' help' : ''}` : ' reps'}`)) : null, // same order as the boxes below: sets, then lb. – = a skipped set
+      last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, lastLine(last, ex))) : null,
       h('div', { class: hintCls }, sug.text),
       h('div', { class: 'log' }, repInputs, ex.load === 'band' ? null : [h('div', { class: 'sep' }),
         h('div', { class: 'cell weight' }, h('label', {}, weightLabel(ex)), weightInput)]),
@@ -1089,32 +1224,16 @@ function renderWorkout() {
   };
 
   const openSwap = (idx) => {
-    const it = draft.items[idx];
-    const same = swapOptions(it, profile, draft.items);
-    const opts = same.length ? same : closeSwaps(it, profile, draft.items);
-    let close;
-    const choose = (exId, keep) => {
+    const it = draft.items[idx], [sw, keep] = keepSwitch(false);
+    swapSheet(it, draft.items, { top: sw, onPick: (exId) => {
       const swapped = swapItem(it, exId, program.goal);
       draft.items[idx] = { ...swapped, weight: '', reps: Array(swapped.sets).fill('') };
-      if (keep) {
-        const prog = store.program;
-        const pi = prog.days[draft.dayIdx].items.findIndex((x) => x.exId === it.exId);
-        if (pi >= 0) { prog.days[draft.dayIdx].items[pi] = swapItem(prog.days[draft.dayIdx].items[pi], exId, prog.goal); store.program = prog; }
+      if (keep()) {
+        const prog = store.program, items = prog.days[draft.dayIdx].items, pi = items.findIndex((x) => x.exId === it.exId);
+        if (pi >= 0) { items[pi] = swapItem(items[pi], exId, prog.goal); store.program = prog; }
       }
-      save(); close(); renderWorkout();
-    };
-    if (!opts.length) {
-      close = sheet(h('h2', {}, 'No swaps available'), h('p', { class: 'muted', style: 'margin-top:8px' }, 'Nothing else in your equipment list trains the same muscles. Add more under Me → My equipment.'));
-      return;
-    }
-    let keep = false;
-    const keepToggle = h('div', { class: 'row', style: 'margin-top:14px' },
-      h('button', { class: 'choice', 'aria-pressed': 'true', style: 'flex:1;min-height:44px', onclick: (e) => { keep = false; e.target.setAttribute('aria-pressed', 'true'); e.target.nextSibling.setAttribute('aria-pressed', 'false'); } }, 'Just today'),
-      h('button', { class: 'choice', 'aria-pressed': 'false', style: 'flex:1;min-height:44px', onclick: (e) => { keep = true; e.target.setAttribute('aria-pressed', 'true'); e.target.previousSibling.setAttribute('aria-pressed', 'false'); } }, 'Keep in my plan'));
-    close = sheet(h('h2', {}, `Swap ${EX[it.exId].name}`), h('p', { class: 'small muted', style: 'margin-top:6px' }, same.length ? 'These train the same muscles with your equipment.' : 'Nothing else you have trains exactly the same muscles. These come closest.'),
-      keepToggle,
-      opts.map((ex) => h('button', { class: 'opt', onclick: () => choose(ex.id, keep) }, ex.name,
-        lastEntry(ex.id, workouts) ? h('div', { class: 'small muted' }, `Last: ${fmtSet(bestSet(lastEntry(ex.id, workouts)))}`) : null)));
+      save(); renderWorkout();
+    } });
   };
 
   const openRemove = (idx) => {
@@ -1287,7 +1406,7 @@ function renderDone(id) {
   if (!w) return go('#/today');
   const bests = JSON.parse(sessionStorage.getItem('cc:lastBests') || '[]').filter((b) => b.prev); // first-ever numbers are not "new bests"
   const miles = milestonesFor(w, workouts);
-  const wk = weekly(workouts, plannedDays());
+  const wk = weekly(workouts, plannedDays(), new Date(), countsAsWorkout);
   const mine = myPoints(), week = mine.weeks[mine.weeks.length - 1];
   const past = mine.weeks.find((x) => x.week === weekKey(w.date) && x !== week); // finished late: it belongs to an earlier week
   const left = Math.max(1, wk.planned - week.real);
@@ -1517,6 +1636,7 @@ function renderEdit(param) {
     editing.start = snap(editing);
   }
   const ed = editing, back = isNew ? '#/progress' : '#/log/' + param;
+  guard = { hash: location.hash, dirty: () => snap(ed) !== ed.start };
   const typed = () => ed.items.some((it) => it.weight !== '' || it.reps.some((r) => r !== ''));
 
   const pickDay = (i) => {
@@ -1528,15 +1648,15 @@ function renderEdit(param) {
 
   const card = (it, idx) => {
     const ex = EX[it.exId] || { name: 'Exercise', load: 'mach' };
-    const box = (label, value, mode, clean, set) => h('div', { class: 'cell' + (mode === 'decimal' ? ' weight' : '') }, h('label', {}, label),
+    const box = (label, value, mode, set) => h('div', { class: 'cell' + (mode === 'decimal' ? ' weight' : '') }, h('label', {}, label),
       h('input', { inputmode: mode, 'aria-label': `${ex.name} ${label}`, value, maxlength: mode === 'decimal' ? 5 : 3,
-        oninput: (e) => { e.target.value = e.target.value.replace(clean, ''); e.target.classList.remove('error'); set(e.target.value); } }));
+        oninput: (e) => { e.target.value = mode === 'decimal' ? cleanWeight(e.target.value) : e.target.value.replace(/\D/g, ''); e.target.classList.remove('error'); set(e.target.value); } }));
     return h('div', { class: 'ex', id: 'ed-' + idx },
       h('div', { class: 'row between' }, h('div', { class: 'ex-name grow' }, ex.name),
         h('button', { class: 'linkbtn small', style: 'color:var(--down)', 'aria-label': `Remove ${ex.name}`, onclick: () => { ed.items.splice(idx, 1); renderEdit(param); } }, 'Remove')),
       h('div', { class: 'ex-target' }, setStepper({ ...it, sets: it.reps.length }, (n) => { if (changeSets(it, n)) renderEdit(param); })),
-      h('div', { class: 'log' }, it.reps.map((r, si) => box(`Set ${si + 1}`, r, 'numeric', /\D/g, (v) => { it.reps[si] = v; })),
-        ex.load === 'band' ? null : [h('div', { class: 'sep' }), box(weightLabel(ex), it.weight, 'decimal', /[^0-9.]/g, (v) => { it.weight = v; })]));
+      h('div', { class: 'log' }, it.reps.map((r, si) => box(`Set ${si + 1}`, r, 'numeric', (v) => { it.reps[si] = v; })),
+        ex.load === 'band' ? null : [h('div', { class: 'sep' }), box(weightLabel(ex), it.weight, 'decimal', (v) => { it.weight = v; })]));
   };
 
   const save = (checked = false) => {
@@ -1560,13 +1680,14 @@ function renderEdit(param) {
     if (isNew && newest && ed.dayIdx != null) store.nextDay = (ed.dayIdx + 1) % days.length; // forgot to log one? The one after it is next
     syncCrew().catch(() => {});
     toast(isNew ? 'Workout added' : 'Changes saved');
-    location.replace('#/log/' + ed.id);
+    guard = null;
+    nav(() => location.replace('#/log/' + ed.id));
   };
 
   const clash = () => store.workouts.some((w) => w.id !== ed.id && dayStr(w.date) === ed.date);
   mount([
     h('header', { class: 'topbar' },
-      h('button', { class: 'back', 'aria-label': 'Back', onclick: () => { if (snap(ed) === ed.start || confirm('Leave without saving?')) go(back); } }, h('span', { class: 'chev' }, '‹'), 'Back'),
+      h('button', { class: 'back', 'aria-label': 'Back', onclick: () => { if (snap(ed) === ed.start || confirm(LEAVE)) { guard = null; go(back); } } }, h('span', { class: 'chev' }, '‹'), 'Back'),
       h('h2', { class: 'grow' }, isNew ? 'Add a past workout' : 'Edit workout')),
     h('div', { class: 'card stack', style: 'margin-bottom:12px' },
       h('label', { class: 'cx-label', style: 'margin-top:0' }, 'What day was it?', h('input', { class: 'field', type: 'date', max: dayStr(new Date()), value: ed.date, onchange: (e) => { ed.date = e.target.value; renderEdit(param); } })),
@@ -1787,12 +1908,23 @@ function setRestPass(on) {
   syncCrew().catch(() => {});
 }
 
+// Quiet button, so it doesn't compete with Start workout; gold only when nothing else can save the streak.
+const usePassBtn = (gold) => h('button', { class: 'btn small' + (gold ? ' primary' : ''), onclick: () => setRestPass(true) }, 'Use my rest pass this week');
+
+// On Today when the streak needs a workout every day that is left, or can't be saved by training any more (streakRisk in points.js).
+function streakCard({ kind, need, left }, { streak, pass }) {
+  const fire = `🔥 ${streak}-week streak`, lost = kind === 'lost';
+  const title = lost ? (pass.ready ? 'Only your rest pass can save your streak' : "This streak can't be saved") : left === 1 ? 'Last day to keep your streak' : 'Train today to keep your streak';
+  const text = lost ? `You're ${plural(need, 'workout')} short with ${left ? `${plural(left, 'day')} left` : 'no days left'}, and one a day counts. ${pass.ready ? `Your rest pass keeps your ${fire}.` : 'Your rest pass is still recharging. A workout still earns points, and next week you can start a new streak.'}`
+    : `${left === 1 ? 'One workout today keeps' : `You need a workout every day through Sunday, ${need} in total, to keep`} your ${fire}.${pass.ready ? " Can't make it? Use your rest pass." : ''}`;
+  return h('div', { class: 'card rest-card ready' }, h('h3', {}, title), h('p', { class: 'small muted', style: 'margin-top:6px' }, text),
+    pass.ready ? h('div', { style: 'margin-top:12px' }, usePassBtn(lost)) : null);
+}
+
 // What the pass can do right now: status label, plain explanation, and the button (if there is one).
 function restPassState() {
   const pts = myPoints(), pass = pts.pass, thisWeek = pts.weeks[pts.weeks.length - 1];
   const streak = `🔥 ${pts.streak}-week streak`;
-  // Quiet button, so it doesn't compete with Start workout; gold only when the streak is about to end.
-  const use = (urgent) => h('button', { class: 'btn small' + (urgent ? ' primary' : ''), onclick: () => setRestPass(true) }, 'Use my rest pass this week');
   if (pass.usingNow) {
     return { cls: 'using', status: 'In use', text: `You're off this week and your ${streak} is safe. Hit your plan anyway and you get the pass back.`,
       btn: h('button', { class: 'btn small', onclick: () => setRestPass(false) }, "Undo, I'll train this week") };
@@ -1800,17 +1932,13 @@ function restPassState() {
   if (!pass.ready) return { cls: '', status: `Back in ${pass.back} week${pass.back === 1 ? '' : 's'}`, text: 'You get one week off every 6 weeks without losing your streak. Yours is recharging.' };
   if (thisWeek.hit) return { cls: 'ready', status: 'Ready', text: "Lets you take a week off without losing your streak. You hit your plan this week, so save it for later." };
   if (!pts.streak) return { cls: 'ready', status: 'Ready', text: 'Lets you take a week off without losing your streak. Hit your weekly plan to start a streak first.' };
-  if (new Date().getDay() === 0) {
-    const need = plannedDays();
-    return { cls: 'ready', status: 'Ready', urgent: true, title: 'Your streak ends tonight', text: `You've done ${thisWeek.real} of ${need} workouts. Squeeze one in, or use your rest pass to keep your ${streak}.`, btn: use(true) };
-  }
-  return { cls: 'ready', status: 'Ready', text: `Sick, traveling or slammed? Take this week off and keep your ${streak}. You get one every 6 weeks.`, btn: use() };
+  return { cls: 'ready', status: 'Ready', text: `Sick, traveling or slammed? Take this week off and keep your ${streak}. You get one every 6 weeks.`, btn: usePassBtn() };
 }
 
 // Its own block on Today.
 function restPassCard(s) {
   return h('div', { class: 'card rest-card ' + s.cls },
-    h('div', { class: 'row between' }, h('h3', {}, `🛡️ ${s.title || 'Rest pass'}`), h('span', { class: 'rest-status' }, s.status)),
+    h('div', { class: 'row between' }, h('h3', {}, '🛡️ Rest pass'), h('span', { class: 'rest-status' }, s.status)),
     h('p', { class: 'small muted', style: 'margin-top:6px' }, s.text),
     s.btn ? h('div', { style: 'margin-top:12px' }, s.btn) : null);
 }
@@ -2142,13 +2270,22 @@ function renderMe() {
 {
   const q = new URLSearchParams(location.search), code = q.get('crew');
   if (code) {
+    const again = standalone() && store.crewCode === code.trim(); // an iPhone home screen app may open with the invite link every time
     if (!store.crewMember) store.crewCode = code.trim().slice(0, 40);
-    window.history.replaceState(null, '', location.pathname + (store.profile && !store.crewMember ? '#/crew' : location.hash));
+    window.history.replaceState(null, '', location.pathname + (store.profile && !store.crewMember && !again ? '#/crew' : location.hash));
   }
 }
 // Ask the browser not to clear Cloud City's data when the phone runs low on space (Chrome decides quietly).
 if (store.profile) navigator.storage?.persisted?.().then((p) => p || navigator.storage.persist()).catch(() => {});
-window.addEventListener('hashchange', render);
+// Plans made before Dec 23, 2026 don't say which spots the app picked itself. Fill that in if the answers haven't changed since.
+{
+  const p = store.program, me = store.profile;
+  if (p && me && p.days[0] && !p.days[0].base && Date.parse(me.updatedAt) <= Date.parse(p.startedAt || p.createdAt) + 60000) {
+    const std = buildProgram(me).days;
+    if (std.length === p.days.length) { p.days.forEach((d, i) => { d.base = std[i].base; }); store.program = p; }
+  }
+}
+if (sheetDepth()) window.history.replaceState({ ...window.history.state, sheet: 0 }, ''); // reloaded with a sheet open
 render();
 // Check the crew when the app opens or comes back to the front (new cheers, the Monday recap).
 crewRefresh(true);

@@ -118,6 +118,8 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 .exlist li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .exlist li:first-child { border-top: 0; }
 .exlist .sets { color: var(--muted); white-space: nowrap; }
+.exlist li.tap { padding: 0; }
+.ex-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 
 /* Workout logging */
 .ex { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
@@ -208,7 +210,7 @@ button.lift { width: 100%; background: none; border: 0; border-top: 1px solid va
 .sheet .head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .sheet .head img { width: 44px; height: 44px; border-radius: 50%; }
 .sheet h3 + p, .sheet p + p { margin-top: 8px; }
-.sheet .block + .block { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
+.sheet div.block + div.block { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
 /* Headlines inside the pop-up: gold, bigger, with an accent bar so they read differently from body text */
 .sheet .card-title { color: var(--accent); font-size: 19px; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 10px;
   padding-left: 10px; border-left: 4px solid var(--accent); line-height: 1.25; }
@@ -421,6 +423,8 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* Bar offering a freshly installed version */
 .update-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 16px; background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--radius); font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 ol.steps { margin: 8px 0 0 18px; padding: 0; display: grid; gap: 4px; }
+ol.home-steps { margin-top: 0; gap: 12px; line-height: 1.45; }
+.crew-code { font-size: 24px; font-weight: 800; color: var(--accent); overflow-wrap: anywhere; user-select: all; }
 .milestone { border-color: var(--accent); background: linear-gradient(180deg, rgba(242,193,78,.12), var(--surface)); }
 /* What you did last time: the line people look for between sets */
 .last-time { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin-top: 12px; padding: 9px 12px; border-left: 3px solid var(--accent); border-radius: 4px 10px 10px 4px; background: rgba(242,193,78,.10); }

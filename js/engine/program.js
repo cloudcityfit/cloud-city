@@ -190,18 +190,66 @@ function freshFrom(prev, stalled) {
   return { old: new Set(prev.days.flatMap((d) => d.items.map((it) => it.exId))), mains, keep: new Set(mains.filter((id) => id && !stalled.includes(id))) };
 }
 
+// ---------- a fresh routine that keeps the person's own changes ----------
+// Each day keeps its shape: the same spots, sets and order they have now (what they took out stays out, what they added stays in,
+// their own machines stay as they are). Only the exercises in those spots change.
+function freshDay(day, std, base, profile, usedInProgram, vary, dayMain) {
+  const goal = profile.goal, mine = (it) => EX[it.exId]?.custom && !EX[it.exId].hidden;
+  const mainAt = dayMain ? day.items.findIndex((it) => it.exId === dayMain) : -1;
+  const usedToday = new Set(day.items.filter((it, i) => mine(it) || i === mainAt).map((it) => it.exId));
+  const items = [];
+  day.items.forEach((it, i) => {
+    let ex = null;
+    if (mine(it) || (i === mainAt && isAvailable(EX[it.exId], profile))) ex = EX[it.exId];
+    else {
+      const options = (SLOTS[it.slot]?.list || []).map((id) => EX[id]).filter((x) => x && !x.custom && suits(x, profile) && !usedToday.has(x.id));
+      const same = EX[it.exId] && isAvailable(EX[it.exId], profile) && !usedToday.has(it.exId) ? EX[it.exId] : null;
+      ex = pickFresh(options, it.slot, vary, null, usedInProgram) || same || options[0]
+        || closeSwaps(it, profile, [...usedToday].map((exId) => ({ exId })))[0];
+    }
+    if (!ex) return;
+    usedToday.add(ex.id);
+    items.push(ex.id === it.exId ? { ...it } : swapItem(it, ex.id, goal));
+  });
+  // Spots that couldn't be filled when this plan was made, but can now (new equipment).
+  const budget = Math.max(profile.minutes, minutesFor(day.items));
+  const trim = (list) => { for (let i = list.length - 1; i >= 0 && minutesFor(list) > budget; i--) while (list[i].sets > 2 && minutesFor(list) > budget) list[i].sets--; return list; };
+  trim(items);
+  if (day.base) for (const s of std.items) {
+    if (!base.some(([slot]) => slot === s.slot) || day.base.some(([slot]) => slot === s.slot) || items.some((it) => it.slot === s.slot || it.exId === s.exId)) continue;
+    const more = trim([...items, s].map((it) => ({ ...it })));
+    if (minutesFor(more) <= budget) items.splice(0, items.length, ...more);
+  }
+  items.forEach((it) => usedInProgram.add(it.exId));
+  return { key: std.key, focus: day.focus, items };
+}
+
+// The spots and sets the app picked by itself, so a later routine can tell the person's own changes from its own choices.
+export const baseOf = (items) => items.map((it) => [it.slot, it.sets]);
+
 // prev: the routine to move on from (leave it out for a standard plan). stalled: lifts that stopped improving, so they get replaced too.
 export function buildProgram(profile, { prev = null, stalled = [] } = {}) {
   const vary = prev && freshFrom(prev, stalled);
   const days = Math.min(6, Math.max(1, profile.daysPerWeek | 0));
-  const used = new Set();
+  const used = new Set(), kept = new Set();
+  const mainOf = (i) => (vary && vary.keep.has(vary.mains[i]) ? vary.mains[i] : null);
+  const std = SPLITS[days].map((key, i) => buildDay(key, profile, used, vary, mainOf(i)));
+  // base: what the app would pick for these answers and this equipment from scratch. It only changes when those change.
+  const usedPlain = new Set(), plain = vary ? SPLITS[days].map((key) => buildDay(key, profile, usedPlain)) : std;
+  const bases = plain.map((d) => baseOf(d.items)), slots = (b) => JSON.stringify(b.map(([s]) => s).sort());
   const program = {
     createdAt: new Date().toISOString(),
     goal: profile.goal,
     minutes: profile.minutes,
     daysPerWeek: days,
     split: SPLIT_NAMES[days],
-    days: SPLITS[days].map((key, i) => buildDay(key, profile, used, vary, vary && (vary.keep.has(vary.mains[i]) ? vary.mains[i] : null))),
+    days: std.map((d, i) => {
+      const old = prev?.days.length === days ? prev.days[i] : null;
+      // Nothing changed by hand, and new equipment opens up other spots: the standard day fits best.
+      const untouched = old?.base && JSON.stringify(baseOf(old.items)) === JSON.stringify(old.base);
+      const day = !old || (untouched && slots(old.base) !== slots(bases[i])) ? d : freshDay(old, d, bases[i], profile, kept, vary, mainOf(i));
+      return { ...day, base: bases[i] };
+    }),
   };
   program.days.forEach((d, i) => { d.name = 'Day ' + (i + 1); });
   return program;

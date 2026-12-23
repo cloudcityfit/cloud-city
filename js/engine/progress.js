@@ -15,6 +15,10 @@ export function e1rm(weight, reps) {
 // only used to compare one session with another, never shown.
 const HELP_BASE = 250;
 const isHelp = (exId) => !!EX[exId]?.assist;
+// Bodyweight lifts move your body plus whatever you add, so 12 reps with 10 lb added beats 15 without. The body part is a
+// round made-up number, only used to compare sessions. A backpack lift moves the pack, not you, so it is scored like a dumbbell.
+const BODY_BASE = 100;
+const isBody = (exId) => EX[exId]?.load === 'bw' && !EX[exId]?.pack;
 
 export function bestSet(entry) {
   let best = null;
@@ -24,7 +28,7 @@ export function bestSet(entry) {
   }
   for (const r of entry.reps || []) {
     if (!r) continue;
-    const score = e1rm(entry.weight || 0, r);
+    const score = isBody(entry.exId) ? (BODY_BASE + (entry.weight || 0)) * (1 + r / 30) : e1rm(entry.weight || 0, r);
     if (!best || score > best.score) best = { weight: entry.weight || 0, reps: r, score };
   }
   return best;
@@ -146,7 +150,7 @@ export function strengthLine(exId, workouts) {
   const heavy = h.filter((x) => x.best.weight > 0);
   const byReps = (load === 'bw' || load === 'band' || !heavy.length) && heavy.length < 2;
   if (byReps) return { unit: 'reps', points: h.filter((x) => !x.best.weight || heavy.length === h.length).map((x) => ({ date: x.date, y: x.best.reps })) };
-  return { unit: 'lb', points: heavy.map((x) => ({ date: x.date, y: x.best.score })) };
+  return { unit: 'lb', points: heavy.map((x) => ({ date: x.date, y: e1rm(x.best.weight, x.best.reps) })) };
 }
 
 // Dumbbell weights are typed per hand, so they count twice, except lifts done holding a single dumbbell or kettlebell.
@@ -194,6 +198,8 @@ export function isStalled(exId, workouts, now = new Date()) {
   const recent = h.filter((x) => x.date >= cutoff);
   const before = h.filter((x) => x.date < cutoff);
   if (recent.length < 3 || !before.length) return false;
+  // Moving up to a heavier added weight on a bodyweight lift is progress, even while the reps catch up.
+  if (isBody(exId) && Math.max(...recent.map((x) => x.best.weight)) > Math.max(...before.map((x) => x.best.weight))) return false;
   const bestBefore = Math.max(...before.map((x) => x.best.score));
   const bestRecent = Math.max(...recent.map((x) => x.best.score));
   return bestRecent <= bestBefore;
@@ -225,11 +231,13 @@ export function weekKey(d) {
   return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
 }
 
-// { thisWeek, planned } — thisWeek is how many days you trained this week (two workouts in a day count once).
-export function weekly(workouts, planned, now = new Date()) {
-  const thisKey = weekKey(now);
-  const days = new Set(workouts.filter((w) => weekKey(w.date) === thisKey).map((w) => new Date(w.date).toDateString()));
-  return { thisWeek: days.size, planned };
+// { thisWeek, planned, short } — thisWeek is how many days you trained this week (two workouts in a day count once).
+// counts: which workouts count (countsAsWorkout in points.js, so the dots and the streak always agree). short: days with only workouts too small to count.
+export function weekly(workouts, planned, now = new Date(), counts = () => true) {
+  const thisKey = weekKey(now), week = workouts.filter((w) => weekKey(w.date) === thisKey);
+  const days = (list) => new Set(list.map((w) => new Date(w.date).toDateString()));
+  const full = days(week.filter(counts));
+  return { thisWeek: full.size, planned, short: days(week).size - full.size };
 }
 
 // Which week of the routine this is. Only weeks with a workout count, so time off never "finishes" a routine.
@@ -247,7 +255,7 @@ export function weeksAway(workouts, now = new Date()) {
 }
 
 // Numbers that look like a typo: far above anything you've done on that lift (or above what anyone would type the first time).
-// Returns [{ exId, kind: 'weight' | 'reps', value, set, usual }]. known: the saved version, when fixing an old workout; numbers it already had aren't asked again.
+// Also weights far below last time, like 13 for 135 (low: true). Returns [{ exId, kind: 'weight' | 'reps', value, set, usual, low }]. known: the saved version, when fixing an old workout; numbers it already had aren't asked again.
 const TOP_FIRST = { db: 150, bw: 200, bb: 600, mach: 800 };
 export function oddNumbers(entries, workouts, known = null) {
   const out = [];
@@ -255,6 +263,8 @@ export function oddNumbers(entries, workouts, known = null) {
     const load = EX[e.exId]?.load, past = entriesFor(e.exId, workouts), was = known?.entries.find((x) => x.exId === e.exId);
     const topW = Math.max(0, ...past.map((p) => p.weight || 0)), topR = Math.max(0, ...past.flatMap((p) => p.reps || []));
     if (e.weight && e.weight !== was?.weight && e.weight > (topW ? Math.max(topW * 2, topW + 50) : TOP_FIRST[load] || 800)) out.push({ exId: e.exId, kind: 'weight', value: e.weight, usual: topW });
+    const lastW = past.filter((p) => p.weight).pop()?.weight || 0;
+    if (e.weight && e.weight !== was?.weight && e.weight < lastW / 3 && lastW - e.weight >= 20) out.push({ exId: e.exId, kind: 'weight', value: e.weight, usual: lastW, low: true });
     (e.reps || []).forEach((r, set) => {
       if (r && !(was?.reps || []).includes(r) && r > Math.max(load === 'bw' || load === 'band' ? 50 : 30, topR * 1.5)) out.push({ exId: e.exId, kind: 'reps', value: r, set, usual: topR });
     });
