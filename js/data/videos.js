@@ -123,4 +123,51 @@ export const VIDEOS = {
   machineKickback: 'https://www.youtube.com/shorts/3fBptAH0Rnw', // GLUTE KICKBACK MACHINE TUTORIAL — KevTheTrainer
   bandFacePull: 'https://www.youtube.com/shorts/OIMUU2Q-upU', // How to do FACE PULLS with a resistance band — STRAFFR
   captainsChair: 'https://www.youtube.com/shorts/KBinYfCSs6s', // Captain’s Chair knee raises — Fitbody by Egle Nabi
+  bandOhp: 'https://www.youtube.com/shorts/79wEenoO-EY', // How to do an overhead press w/ resistance bands — Discipline Dave
+  bentOverDbRow: 'https://www.youtube.com/shorts/ha3CnSZheb4', // The PERFECT Two-Arm Dumbbell Row — Andrew Kwong (DeltaBolic)
+  spanishSquat: 'https://www.youtube.com/shorts/YiloyW-QDig', // Spanish Squat with Band — Ortho Home Physical Therapy
+  trapBarDeadlift: 'https://www.youtube.com/shorts/v-SrIcAp3vM', // How To: Trap Bar Deadlift — Summit Performance Club
+  landminePress: 'https://www.youtube.com/shorts/wba9Gkgx5lU', // Standing 1-arm Landmine Press — Bullett Performance Training
+  bandChestPress: 'https://www.youtube.com/shorts/T0UJ0W-_yIE', // Resistance Band Standing Chest Press — LGN Lyfestile
+  bandOhExt: 'https://www.youtube.com/shorts/1JIvsMOckuI', // Resistance Band Overhead Tricep Extension — Wild Moon Fitness
+  bandLateralWalk: 'https://www.youtube.com/shorts/2yMUMaqC1_4', // How to do a Banded Lateral Walk — Caroline Drury Fitness
+  birdDog: 'https://www.youtube.com/shorts/BAqsW014YAI', // Bird Dog — Girls Gone Strong
+  backpackPress: 'https://www.youtube.com/shorts/hcuSwgmKK5w', // Backpack Shoulder Press — Kia Khadem
+  elevatedPike: 'https://www.youtube.com/shorts/2-yCx001XdA', // Chair pike push ups — The Ollie
+  backpackRow: 'https://www.youtube.com/shorts/ap00C0-AOv4', // Backpack Row — Natalie Smith Fitness
+  renegadeRow: 'https://www.youtube.com/shorts/qmZJhocQVlM', // How to do Dumbbell Renegade Row — Elite Performance
+  backpackCurl: 'https://www.youtube.com/shorts/w2EWlVSsF1A', // Backpack Bicep Curls — Fresh Focus Fitness
+  bandUprightRow: 'https://www.youtube.com/shorts/4engp4e6KzU', // Resistance Band Upright Row – Perfect Form Guide — freeweight forge
+  proneTRaise: 'https://www.youtube.com/shorts/i-jEU2pBdzM', // Prone T Raises — Michael Brasch
+  frontSquat: 'https://www.youtube.com/shorts/N4WGYDGu6bI', // How to do a Barbell Front Squat — Elite Performance
+  smithSplitSquat: 'https://www.youtube.com/shorts/sz4u-Sow7UU', // Smith Machine Split Squat — Athlete Academy
+  machineAbduction: 'https://www.youtube.com/shorts/tn-ABeb1QAM', // Seated Hip Abduction Machine Tutorial — Morgan, M.S., CPT
+  cableKickback: 'https://www.youtube.com/shorts/CyJtnoZRxPw', // The PERFECT Cable Kickback — Andrew Kwong (DeltaBolic)
+  cableAbduction: 'https://www.youtube.com/shorts/pwTeBxoOOBQ', // Cable Single Leg Hip Abduction — Kraken Exercise Library
+  gluteBackExt: 'https://www.youtube.com/shorts/S1_eZIIZlIc', // Hyperextensions for GLUTE focus — LisaFiitt Workouts
+  kbSwing: 'https://www.youtube.com/shorts/aSYap2yhW8s', // The BEST Kettlebell Swing Tutorial — Squat University
+  ballBackExt: 'https://www.youtube.com/shorts/-VGatJfoRmA', // Stability Ball Back Extension — Capable Strength
+  closeGripBench: 'https://www.youtube.com/shorts/xXd7sddHGa0', // How to Perform the Perfect Close-Grip Bench Press — Andrew Kwong (DeltaBolic)
+  pecDeckFly: 'https://www.youtube.com/shorts/a9vQ_hwIksU', // The PERFECT Pec Dec Fly — Andrew Kwong (DeltaBolic)
+  lowHighCableFly: 'https://www.youtube.com/shorts/Lw2nYqhn0Ic', // Low to high cable flye tutorial — TylerPath
+  smithOhp: 'https://www.youtube.com/shorts/E7ngsffMPR0', // The PERFECT Smith Machine Shoulder Press — Andrew Kwong (DeltaBolic)
+  kbPress: 'https://www.youtube.com/shorts/uzPQm5zgPXo', // How to Do a Kettlebell Overhead Press — Mountain Goat Strength & Endurance
+  cableOneArmRow: 'https://www.youtube.com/shorts/bLVeOunB-c0', // How To Do One Arm Cable Row — Alex Eubank
+  tBarRow: 'https://www.youtube.com/shorts/8pR3JoZ0iBU', // T-Bar Rows Setup in 10 Seconds — Aakash Wadhwani
+  straightArmPulldown: 'https://www.youtube.com/shorts/hAMcfubonDc', // The Perfect Straight Arm Pulldown — Andrew Kwong (DeltaBolic)
+  ballLegCurl: 'https://www.youtube.com/shorts/xB1lGVzRwWk', // Exercise Ball Hamstring Curl — Powered By Movement Physical Therapy & Performance
+  bandLegCurl: 'https://www.youtube.com/shorts/gTVC0qZJLzk', // Banded Hamstring Curl — Derek Ward
+  barbellCurl: 'https://www.youtube.com/shorts/54x2WF1_Suc', // The Perfect Barbell Bicep Curl — Andrew Kwong (DeltaBolic)
+  machinePreacher: 'https://www.youtube.com/shorts/S4dDLfp3e8w', // The PERFECT Machine Preacher Curl — Andrew Kwong (DeltaBolic)
+  ropeHammerCurl: 'https://www.youtube.com/shorts/HTtd5uMFVz8', // Best way to do Rope Hammer Curls — TylerPath
+  ezOhExt: 'https://www.youtube.com/shorts/ZDG2lHDWc-o', // EZ Bar Overhead Tricep Extension — rgv_fitness05
+  machineLatRaise: 'https://www.youtube.com/shorts/l89vNiySZ-Q', // How to Use: Lateral Raise Machine — No Cheat Gains
+  leanAwayLatRaise: 'https://www.youtube.com/shorts/eMzzqEdwd3s', // Lean-Away Dumbbell Lateral Raises — Kenny Lippe
+  cableYRaise: 'https://www.youtube.com/shorts/Zy0M8JMLnD0', // CABLE Y RAISE QUICK TUTORIAL — Bradley Bowden
+  smithCalfRaise: 'https://www.youtube.com/shorts/wlqTemUXPXY', // How To Do Standing Calf Raises On Smith Machine — nutritioneering
+  standingCalfMachine: 'https://www.youtube.com/shorts/95itLfMBG40', // Standing Calf Raise (Machine) — BrooklynFitness
+  backpackFloorPress: 'https://www.youtube.com/shorts/eD1SkUX04E0', // Backpack Floor Press — Mercer Strength and Conditioning
+  inclinePushUp: 'https://www.youtube.com/shorts/Mc-Kdwnx_M8', // How To: Incline Push Up — Summit Performance Club
+  landmineSquat: 'https://www.youtube.com/shorts/3G7iX4ypLTY', // Landmine Front Squats — Willie Ray
+  backpackOhExt: 'https://www.youtube.com/shorts/KL1xNnrCvPA', // Bag Triceps Extension — Aaron Wilson
 };

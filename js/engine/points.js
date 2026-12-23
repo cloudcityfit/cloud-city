@@ -9,7 +9,7 @@ export const PTS = {
   minSets: 6,         // and at least 6 sets
   oneADayFrom: '2026-12-21', // from this week on, one workout a day counts (earlier weeks keep their old count)
   plan: 15,           // hit your weekly plan...
-  planMin: 2,         // ...which always means at least 2 workouts
+  planMin: 2,         // ...points for the plan and the streak need at least 2 workouts that week (a 1 day plan still keeps a streak)
   best: 3, bestsMax: 15,
   streakStep: 5, streakMax: 20, // paid in a week you hit your plan: +5 per week in a row
   cheer: 1, voice: 2, socialMax: 10,
@@ -66,7 +66,7 @@ export function seedPlanLog(program, past, workouts) {
 export function weekPoints(workouts, planned, now = new Date(), passes = []) {
   const passSet = new Set(passes || []);
   const list = (workouts || []).filter((w) => w && w.date && Array.isArray(w.entries)).sort((a, b) => a.date.localeCompare(b.date));
-  const needIn = (k) => Math.max((typeof planned === 'function' ? planned(k) : planned) || 3, PTS.planMin);
+  const needIn = (k) => (typeof planned === 'function' ? planned(k) : planned) || 3;
   const nowKey = weekKey(now);
 
   // Count real workouts and new bests per week. A best beats every earlier set of that exercise (not a first try).
@@ -99,6 +99,7 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
     const k = weekKey(d);
     const cell = byWeek[k] || { real: 0, bests: 0 };
     const hit = cell.real >= needIn(k);
+    const paid = hit && cell.real >= PTS.planMin;
     const current = k === nowKey;
     let passUsed = false;
     if (hit) streak++;
@@ -109,9 +110,9 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
     weeks.push({
       week: k, real: Math.min(21, cell.real), hit, passUsed,
       work: PTS.workout * Math.min(cell.real, PTS.workoutsCounted),
-      plan: hit ? PTS.plan : 0,
+      plan: paid ? PTS.plan : 0,
       bests: Math.min(PTS.bestsMax, PTS.best * cell.bests),
-      streak: hit ? Math.min(PTS.streakMax, PTS.streakStep * streak) : 0,
+      streak: paid ? Math.min(PTS.streakMax, PTS.streakStep * streak) : 0,
     });
     if (current || weeks.length > 520) break;
   }

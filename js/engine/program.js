@@ -1,7 +1,7 @@
 // Cloud City program builder: fixed, research-based rules (no AI).
 // Input: profile { daysPerWeek, minutes, goal, avoid[], equipment[] }
 // Output: program { createdAt, goal, minutes, days: [{ name, focus, items: [{ exId, slot, sets, repLow, repHigh, role }] }] }
-import { EX, SLOTS } from '../data/exercises.js';
+import { EX, SLOTS, NEAR, trainsSlot } from '../data/exercises.js';
 
 // Day templates: slots in priority order. Lower-priority slots are dropped first when time is short.
 // 'HINGE_MAIN' becomes a deadlift for the strength goal and a Romanian deadlift otherwise.
@@ -57,6 +57,10 @@ export function isAvailable(ex, profile) {
   return ex.needs.every((n) => have.has(n)) && !ex.strain.some((s) => avoid.has(s));
 }
 
+// Can do it, and it makes sense for them: no backpack lifts for someone with real weights.
+const REAL_WEIGHTS = ['dumbbells', 'barbell', 'cable'];
+const suits = (ex, profile) => isAvailable(ex, profile) && !(ex.pack && (profile.equipment || []).some((e) => REAL_WEIGHTS.includes(e)));
+
 // role: 'main' (first big lift of the day, strength goal only), 'compound', 'iso'
 export function repRange(ex, goal, role) {
   if (ex.strain.includes('neck')) return [15, 20]; // neck work stays light: higher reps, slow and controlled
@@ -93,7 +97,7 @@ function pickFresh(options, slot, vary, dayMain, usedInProgram) {
 function pick(slot, profile, usedToday, usedInProgram, vary, dayMain) {
   const s = SLOTS[slot];
   if (!s) return null;
-  const options = s.list.map((id) => EX[id]).filter((ex) => ex && isAvailable(ex, profile) && !usedToday.has(ex.id));
+  const options = s.list.map((id) => EX[id]).filter((ex) => ex && suits(ex, profile) && !usedToday.has(ex.id));
   if (!options.length) return null;
   const other = vary && pickFresh(options, slot, vary, dayMain, usedInProgram);
   if (other) return other;
@@ -111,6 +115,14 @@ function minutesFor(items) {
 
 export function estimateMinutes(day) {
   return minutesFor(day.items);
+}
+
+// How long the plan's workouts really take, to the nearest 5 minutes: "About 75 minutes" or "65 to 75 minutes".
+// This can be under the time picked: once every exercise has all the sets worth doing, the workout ends.
+export function planMinutes(program) {
+  const m = program.days.map((d) => Math.round(estimateMinutes(d) / 5) * 5);
+  const lo = Math.min(...m), hi = Math.max(...m);
+  return { lo, hi, text: lo === hi ? `About ${lo} minutes` : `${lo} to ${hi} minutes` };
 }
 
 function buildDay(key, profile, usedInProgram, vary, dayMain) {
@@ -198,9 +210,16 @@ export function buildProgram(profile, { prev = null, stalled = [] } = {}) {
 // Alternatives for the Swap button: only exercises from the same slot (each slot targets specific muscles on purpose),
 // available, not already in today's workout.
 export function swapOptions(item, profile, dayItems) {
+  return fromSlots([item.slot], item, profile, dayItems);
+}
+// When swapOptions has nothing: exercises for the nearest muscles.
+export function closeSwaps(item, profile, dayItems) {
+  return fromSlots(NEAR[item.slot] || [], item, profile, dayItems).slice(0, 6);
+}
+function fromSlots(slots, item, profile, dayItems) {
   const today = new Set(dayItems.map((i) => i.exId));
-  const ids = new Set(SLOTS[item.slot]?.list || []);
-  return [...ids].map((id) => EX[id]).filter((ex) => ex && ex.id !== item.exId && isAvailable(ex, profile) && !today.has(ex.id));
+  const ids = new Set(slots.flatMap((s) => SLOTS[s]?.list || []));
+  return [...ids].map((id) => EX[id]).filter((ex) => ex && ex.id !== item.exId && suits(ex, profile) && !today.has(ex.id));
 }
 
 export function swapItem(item, newExId, goal) {
@@ -216,7 +235,7 @@ export function swapItem(item, newExId, goal) {
 export function weeklySets(program) {
   const out = {};
   for (const d of program.days) for (const it of d.items) {
-    const muscles = SLOTS[it.slot]?.muscles || [];
+    const muscles = SLOTS[trainsSlot(it)]?.muscles || [];
     muscles.forEach((m, i) => { out[m] = (out[m] || 0) + it.sets * (i === 0 ? 1 : 0.5); });
   }
   return out;

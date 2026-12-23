@@ -71,11 +71,13 @@ export function suggestion(item, workouts, profile = {}, now = new Date()) {
   const ex = EX[item.exId];
   const last = lastEntry(item.exId, workouts);
   const lo = item.repLow, hi = item.repHigh;
+  const on = ex.each ? ` on each ${ex.each}` : '', type = ex.each ? ` Type the reps for one ${ex.each}.` : '';
   if (!last) {
+    if (ex.pack) return { weight: null, kind: 'first', text: `First time: fill a backpack with books or water bottles until ${lo}–${hi} reps is hard. If you can weigh it, type its weight.` };
     if (ex.assist) return { weight: null, kind: 'first', text: `First time: pick enough help to do ${lo}–${hi} reps, stopping 1–3 reps before you can't do another. More weight on this machine means more help.` };
-    if (ex.load === 'band') return { weight: null, kind: 'first', text: `First time: pick a band you could do ${lo}–${hi} reps with, stopping 1–3 reps before you can't do another.` };
-    if (ex.load === 'bw') return { weight: null, kind: 'first', text: `First time: aim for ${lo}–${hi} reps, stopping 1–3 reps before you can't do another.` };
-    return { weight: null, kind: 'first', text: `First time: pick a weight you could do ${lo}–${hi} reps with, stopping 1–3 reps before you can't do another.` };
+    if (ex.load === 'band') return { weight: null, kind: 'first', text: `First time: pick a band you could do ${lo}–${hi} reps with${on}, stopping 1–3 reps before you can't do another.${type}` };
+    if (ex.load === 'bw') return { weight: null, kind: 'first', text: `First time: aim for ${lo}–${hi} reps${on}, stopping 1–3 reps before you can't do another.${type}` };
+    return { weight: null, kind: 'first', text: `First time: pick a weight you could do ${lo}–${hi} reps with${on}, stopping 1–3 reps before you can't do another.${type}` };
   }
   const reps = (last.reps || []).filter((r) => r > 0);
   const w = last.weight || 0;
@@ -107,6 +109,7 @@ export function suggestion(item, workouts, profile = {}, now = new Date()) {
     if (ex.load === 'band') {
       return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set. Ready for harder: use a stronger band, or stand farther from where it's tied.` };
     }
+    if (ex.pack && !w) return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set. Ready for harder: put more in the backpack.` };
     if (ex.load === 'bw' && !w) {
       return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set. Ready for harder: hold a weight, or use 🔁 Swap for a tougher version.` };
     }

@@ -1,7 +1,7 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
-import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
-import { buildProgram, estimateMinutes, swapOptions, swapItem, isAvailable, repRange, MUSCLE_NAMES, dayTitle, cleanDayName } from './engine/program.js';
+import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, repsText, repsLong, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
+import { buildProgram, estimateMinutes, planMinutes, swapOptions, closeSwaps, swapItem, isAvailable, repRange, MUSCLE_NAMES, dayTitle, cleanDayName } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
 import { HELPER_URL, callHelper, joinCrew, syncCrew, cheer, leaveCrew, myPoints, pointsFrom, plannedDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
@@ -345,8 +345,8 @@ function reorderList(items, { onRemove, onChange, sets = false } = {}) {
     const grip = h('span', { class: 'grip', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
     const row = h('div', { class: 'rrow' }, grip,
       h('div', { class: 'grow' }, h('div', { class: 'rname' }, EX[it.exId].name),
-        sets ? h('div', { class: 'row small muted', style: 'margin-top:4px' }, setStepper(it, (n) => { it.sets = n; draw(); }), `${it.repLow}–${it.repHigh} reps`)
-          : h('div', { class: 'tiny muted' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)),
+        sets ? h('div', { class: 'row small muted', style: 'margin-top:4px' }, setStepper(it, (n) => { it.sets = n; draw(); }), `${repsLong(it)}`)
+          : h('div', { class: 'tiny muted' }, `${it.sets} × ${repsText(it)}`)),
       onRemove ? h('button', { class: 'rx', 'aria-label': `Remove ${EX[it.exId].name}`, onclick: () => onRemove(i) }, '✕') : null);
     grip.addEventListener('pointerdown', (e) => drag(e, i, row, grip));
     return row;
@@ -426,7 +426,7 @@ function showPastProgram(p) {
     h('h2', {}, programLabel(p)),
     h('p', { class: 'small muted', style: 'margin-top:4px' }, `${goalName} · used ${fmtDate(p.startedAt || p.createdAt, { month: 'short', day: 'numeric' })} – ${fmtDate(p.endedAt, { month: 'short', day: 'numeric' })}`),
     p.days.map((d, di) => h('div', { style: 'margin-top:14px' }, h('b', {}, dayTitle(p.days, di)),
-      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))))),
+      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`)))))),
     h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => {
       const msg = 'Switch back to this routine? Your current routine is saved under Past routines, so you can switch again anytime.'
         + (store.draft ? ' Your workout in progress will be thrown away.' : '');
@@ -639,7 +639,7 @@ function renderSetup() {
         h('button', { class: 'choice', 'aria-pressed': String(d.daysPerWeek === n), onclick: () => { d.daysPerWeek = n; renderSetup(); } }, `${n} day${n > 1 ? 's' : ''}`))),
       nextBtn()];
   } else if (s.step === 2) {
-    body = [...head('How long per workout?', 'Your program is built to fit this time, warm-up included.'),
+    body = [...head('How long per workout?', 'Your workouts will fit inside this time, warm-up included.'),
       h('div', { class: 'choices cols-3', style: 'margin-top:20px' }, [30, 45, 60, 75, 90].map((n) =>
         h('button', { class: 'choice', 'aria-pressed': String(d.minutes === n), onclick: () => { d.minutes = n; renderSetup(); } }, `${n} min`))),
       nextBtn()];
@@ -713,14 +713,14 @@ function renderEquipment() {
       let stuck = 0;
       prog.days.forEach((day) => day.items.forEach((it, i) => {
         if (!lost(it)) return;
-        const opt = swapOptions(it, next, day.items)[0];
+        const opt = swapOptions(it, next, day.items)[0] || closeSwaps(it, next, day.items)[0];
         if (opt) day.items[i] = swapItem(it, opt.id, prog.goal); else stuck++;
       }));
       store.program = prog; close();
       done(stuck ? `Swapped what I could. ${stuck} had no match` : 'Plan updated for your equipment');
     };
     const close = openSheet({ closeLabel: null }, h('h2', {}, 'Your plan uses something you took off'),
-      h('p', { class: 'small muted', style: 'margin-top:6px' }, `${gone.join(', ')}. Swap ${gone.length === 1 ? 'it for an exercise that trains' : 'them for exercises that train'} the same muscles with what you have?`),
+      h('p', { class: 'small muted', style: 'margin-top:6px' }, `${gone.join(', ')}. Swap ${gone.length === 1 ? 'it for the closest match' : 'them for the closest matches'} you have equipment for?`),
       h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: swapAll }, gone.length === 1 ? 'Swap it for me' : 'Swap them for me'),
       h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); done('Equipment saved. Plan left as it is'); } }, 'Leave my plan alone'));
   };
@@ -770,14 +770,15 @@ function renderPlan(isNew) {
       h('div', {}, h('h2', {}, `Ready, ${profile.name}!`), h('p', { class: 'muted small' }, 'Built from your answers and today\'s best research. Tap a cloud to see why.'))) : null,
     h('div', { class: 'card stack' },
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Plan'), h('b', {}, `${p.daysPerWeek} day${p.daysPerWeek > 1 ? 's' : ''} a week · ${p.split}`)), whyButton(['split'], ctxFor())),
-      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Each workout'), h('b', {}, `About ${p.minutes} minutes`)), whyButton(['time'], ctxFor())),
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Each workout'), h('b', {}, planMinutes(p).text),
+        isNew && p.minutes - planMinutes(p).hi >= 10 ? h('div', { class: 'small muted' }, `You picked ${p.minutes}. This already has every set worth doing with your equipment, so you finish early.`) : null), whyButton(['time'], ctxFor())),
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Goal'), h('b', {}, goalName)), whyButton(['goal'], ctxFor())),
       h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'Program length'), h('b', {}, isNew ? '8 weeks' : week > 8 ? '8 weeks done 🎉' : `Week ${week} of 8`)), whyButton(['programLength'], ctxFor())),
       !isNew && week > 8 ? h('button', { class: 'btn primary block', onclick: () => newRoutine() }, 'Get a new routine') : null),
     p.days.map((d, di) => h('div', { class: 'card' },
       h('div', { class: 'row between' }, h('div', {}, h('h3', {}, dayTitle(p.days, di)), h('span', { class: 'small muted' }, `~${estimateMinutes(d)} min`)),
         h('button', { class: 'btn small', onclick: () => editPlanDay(di) }, '✎ Edit')),
-      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))))),
+      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`)))))),
     !isNew && store.pastPrograms.length ? [h('div', { class: 'section-title' }, 'Past routines'),
       h('p', { class: 'small muted', style: 'margin:-4px 0 8px' }, 'Tap one to look at it or switch back to it.'),
       store.pastPrograms.map((pp) => h('button', { class: 'opt', onclick: () => showPastProgram(pp) }, programLabel(pp),
@@ -934,7 +935,7 @@ function renderToday() {
         h('span', { class: 'small muted' }, `~${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min`)),
       draft && !sameDay(draft.startedAt, new Date()) ? h('p', { class: 'small', style: 'margin-top:6px;color:var(--accent)' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
       h('button', { class: 'btn primary block', style: 'margin:12px 0 6px', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
-      h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${it.repLow}–${it.repHigh}`)))),
+      h('ul', { class: 'exlist' }, (draft ? draft.items : day.items).map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`)))),
       draft ? null : h('div', { class: 'center' }, h('button', { class: 'linkbtn', onclick: otherDays }, 'Do a different workout'))),
     h('div', { class: 'center', style: 'margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => go('#/plan') }, `See my whole plan · ${week > 8 ? '8 weeks done' : `week ${week} of 8`}`)),
     isIOS ? installCard() : null,
@@ -960,7 +961,7 @@ function startWorkout(dayIdx) {
 }
 
 // ---------- workout logging ----------
-const weightLabel = (ex) => (ex.assist ? 'lb help' : ex.load === 'db' ? 'lb each' : ex.load === 'bw' ? '+ lb' : 'lb');
+const weightLabel = (ex) => (ex.assist ? 'lb help' : ex.load === 'db' ? 'lb each' : ex.pack ? 'pack lb' : ex.load === 'bw' ? '+ lb' : 'lb');
 
 // Asks about numbers that look like a typo before they are saved. cardOf: finds the exercise's card, to jump to the box.
 function askOdd(odd, onRight, cardOf) {
@@ -1070,7 +1071,7 @@ function renderWorkout() {
     el.append(...[
       h('div', { class: 'row between' }, ex.photo ? h('button', { class: 'ex-thumb', 'aria-label': `Photo of ${ex.name}`, onclick: () => showPhoto(ex) }, h('img', { src: ex.photo, alt: '' })) : null,
         h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name, ex.custom && !ex.hidden ? h('button', { class: 'linkbtn small ex-fix', 'aria-label': `Edit ${ex.name}`, onclick: () => editCustom(ex.id, () => renderWorkout()) }, '✎ Edit') : null),
-        h('div', { class: 'ex-target' }, setStepper(it, (n) => { if (changeSets(it, n)) { save(); renderWorkout(); } }), `${it.repLow}–${it.repHigh} reps`)),
+        h('div', { class: 'ex-target' }, setStepper(it, (n) => { if (changeSets(it, n)) { save(); renderWorkout(); } }), `${repsLong(it)}`)),
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it }))),
       last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb${ex.assist ? ' help' : ''}` : ' reps'}`)) : null, // same order as the boxes below: sets, then lb. – = a skipped set
       h('div', { class: hintCls }, sug.text),
@@ -1089,7 +1090,8 @@ function renderWorkout() {
 
   const openSwap = (idx) => {
     const it = draft.items[idx];
-    const opts = swapOptions(it, profile, draft.items);
+    const same = swapOptions(it, profile, draft.items);
+    const opts = same.length ? same : closeSwaps(it, profile, draft.items);
     let close;
     const choose = (exId, keep) => {
       const swapped = swapItem(it, exId, program.goal);
@@ -1109,7 +1111,7 @@ function renderWorkout() {
     const keepToggle = h('div', { class: 'row', style: 'margin-top:14px' },
       h('button', { class: 'choice', 'aria-pressed': 'true', style: 'flex:1;min-height:44px', onclick: (e) => { keep = false; e.target.setAttribute('aria-pressed', 'true'); e.target.nextSibling.setAttribute('aria-pressed', 'false'); } }, 'Just today'),
       h('button', { class: 'choice', 'aria-pressed': 'false', style: 'flex:1;min-height:44px', onclick: (e) => { keep = true; e.target.setAttribute('aria-pressed', 'true'); e.target.previousSibling.setAttribute('aria-pressed', 'false'); } }, 'Keep in my plan'));
-    close = sheet(h('h2', {}, `Swap ${EX[it.exId].name}`), h('p', { class: 'small muted', style: 'margin-top:6px' }, 'These train the same muscles with your equipment.'),
+    close = sheet(h('h2', {}, `Swap ${EX[it.exId].name}`), h('p', { class: 'small muted', style: 'margin-top:6px' }, same.length ? 'These train the same muscles with your equipment.' : 'Nothing else you have trains exactly the same muscles. These come closest.'),
       keepToggle,
       opts.map((ex) => h('button', { class: 'opt', onclick: () => choose(ex.id, keep) }, ex.name,
         lastEntry(ex.id, workouts) ? h('div', { class: 'small muted' }, `Last: ${fmtSet(bestSet(lastEntry(ex.id, workouts)))}`) : null)));
@@ -1288,7 +1290,7 @@ function renderDone(id) {
   const wk = weekly(workouts, plannedDays());
   const mine = myPoints(), week = mine.weeks[mine.weeks.length - 1];
   const past = mine.weeks.find((x) => x.week === weekKey(w.date) && x !== week); // finished late: it belongs to an earlier week
-  const left = Math.max(1, Math.max(wk.planned, PTS.planMin) - week.real);
+  const left = Math.max(1, wk.planned - week.real);
   const streakLine = week.hit ? `Week complete! 🔥 ${mine.streak}-week streak`
     : `${left} more workout${left === 1 ? '' : 's'} this week ${left === 1 && !mine.streak ? 'starts' : mine.streak ? (left === 1 ? 'keeps' : 'keep') : 'start'} ${mine.streak ? `your 🔥 ${mine.streak}-week streak going` : 'a 🔥 streak'}.`;
   const party = sessionStorage.getItem('cc:celebrate') === '1';
@@ -1799,7 +1801,7 @@ function restPassState() {
   if (thisWeek.hit) return { cls: 'ready', status: 'Ready', text: "Lets you take a week off without losing your streak. You hit your plan this week, so save it for later." };
   if (!pts.streak) return { cls: 'ready', status: 'Ready', text: 'Lets you take a week off without losing your streak. Hit your weekly plan to start a streak first.' };
   if (new Date().getDay() === 0) {
-    const need = Math.max(plannedDays(), 2);
+    const need = plannedDays();
     return { cls: 'ready', status: 'Ready', urgent: true, title: 'Your streak ends tonight', text: `You've done ${thisWeek.real} of ${need} workouts. Squeeze one in, or use your rest pass to keep your ${streak}.`, btn: use(true) };
   }
   return { cls: 'ready', status: 'Ready', text: `Sick, traveling or slammed? Take this week off and keep your ${streak}. You get one every 6 weeks.`, btn: use() };
@@ -1991,7 +1993,7 @@ function renderCrew() {
         h('p', { class: 'tiny muted', style: 'margin-top:4px' }, 'Resets every Monday.'),
         drop('key', 'How points work',
           h('ul', { class: 'exlist' }, POINT_KEY.map(([what, pts]) => h('li', {}, h('span', {}, what), h('b', {}, pts)))),
-          h('p', { class: 'tiny muted', style: 'margin-top:8px' }, 'A workout counts when it has at least 2 exercises and 6 sets. The plan bonus needs at least 2 workouts. Your streak pays out in weeks you hit your plan. Respect and voice notes count up to 10 points a week.'),
+          h('p', { class: 'tiny muted', style: 'margin-top:8px' }, 'A workout counts when it has at least 2 exercises and 6 sets. Points for your plan and streak need at least 2 workouts that week. Respect and voice notes count up to 10 points a week.'),
           h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '🛡️ Rest pass: once every 6 weeks, take a week off without losing your streak. Use it on the Today screen.'),
           h('p', { class: 'tiny muted', style: 'margin-top:6px' }, 'The board resets every Monday. Lifetime points never reset.'))),
       h('div', { class: 'section-title' }, 'Last week'),
@@ -2088,7 +2090,7 @@ function renderMe() {
       h('div', { class: 'hello' }, h('img', { src: 'img/cloudman-stand.webp', alt: '', style: 'width:64px' }), h('div', { class: 'grow' }, h('h2', {}, p.name, h('button', { class: 'linkbtn small ex-fix', 'aria-label': 'Change your name', onclick: editName }, '✎ Edit')), h('p', { class: 'small muted' }, goalName))),
       h('ul', { class: 'exlist', style: 'margin-top:12px' },
         h('li', {}, h('span', {}, 'Days a week'), h('b', {}, p.daysPerWeek)),
-        h('li', {}, h('span', {}, 'Minutes per workout'), h('b', {}, p.minutes)),
+        h('li', {}, h('span', {}, 'Time you have per workout'), h('b', {}, `${p.minutes} min`)),
         h('li', {}, h('span', {}, 'Avoiding'), h('b', {}, p.avoid.length ? p.avoid.map((a) => AVOID_AREAS.find((x) => x.id === a)?.name).join(', ') : 'Nothing')),
         h('li', {}, h('span', {}, 'Equipment'), h('b', {}, `${p.equipment.length} items`))),
       h('div', { class: 'row', style: 'margin-top:12px' },

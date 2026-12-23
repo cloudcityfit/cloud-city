@@ -1,6 +1,6 @@
 // The "why" cards behind every cloud-face button.
 // Plain English first, then the studies. Every study below was checked against its PubMed record on 2026-12-14.
-import { EX, SLOTS } from './exercises.js';
+import { EX, SLOTS, trainsSlot } from './exercises.js';
 import { weeklySets, MUSCLE_NAMES } from '../engine/program.js';
 
 // How strong each kind of evidence is, strongest first. Shown as a small label on every study.
@@ -45,13 +45,14 @@ function weeklyLine(program, slot) {
 export const CARDS = {
   exercise: (ctx) => {
     const ex = EX[ctx.item.exId];
-    const slot = SLOTS[ctx.item.slot];
+    const key = trainsSlot(ctx.item), slot = SLOTS[key];
     const paras = [];
-    if (ctx.item.slot === 'lowBack') {
+    if (key === 'lowBack') {
       const how = {
         backExtension: 'Set the pad at your hip bones so your hips stay locked. Round down slowly, one bit of spine at a time, then curl back up until your body is straight. Don\'t arch past straight. When the top of your reps is easy, hug a plate to your chest.',
         machineBackExt: 'Strap your hips and thighs in tight so only your lower back moves. Slow on the way back, slow on the way up.',
         superman: 'Lie face down, squeeze your lower back to lift your chest and legs, hold for a second at the top, then lower slowly.',
+        birdDog: 'On your hands and knees, reach one arm forward and the opposite leg back until both are straight. Hold for a second without letting your back sag, then switch. One arm and leg is one side.',
       }[ex.id];
       paras.push('Deadlifts and Romanian deadlifts mostly train your hips. In a 10-week study they made people stronger at the deadlift but not in the lower back. Training the lower back on its own made both stronger. So your lower back gets its own exercise once a week.');
       if (how) paras.push(how);
@@ -81,7 +82,9 @@ export const CARDS = {
       paras.push(`${item.repLow}–${item.repHigh} reps builds muscle and strength together. Light and heavy weights both build muscle, as long as the set is hard.`);
     }
     paras.push(`${item.sets} sets: each muscle needs a handful of hard sets every week. More sets help up to a point, then the extra gain shrinks.`);
-    const wl = weeklyLine(program, item.slot);
+    const side = EX[item.exId].each;
+    if (side) paras.push(`You train one ${side} at a time. Do all the reps on one ${side}, then the other: that's one set. Type the reps for one ${side}. If one is weaker, start with it and match its reps on the other.`);
+    const wl = weeklyLine(program, trainsSlot(item));
     if (wl) paras.push(wl);
     paras.push('How hard? Stop when you have about 1–3 good reps left in the tank. Going all the way to failure adds little or no extra muscle, and it costs more fatigue.');
     if (goal === 'fatloss') paras.push('While losing fat, keep lifting with hard sets: your strength can keep climbing even while you eat less.');
@@ -111,8 +114,9 @@ export const CARDS = {
   },
 
   time: (ctx) => ({
-    title: `Why it fits in ${ctx.program.minutes} minutes`,
+    title: 'Why these workouts take this long',
     paras: [
+      `You picked ${ctx.program.minutes} minutes, so your plan fits inside that. If a workout is shorter, it already has all the sets worth doing with your equipment.`,
       'This plan is built on the minimum effective dose: the least training that still brings solid gains. Each extra set helps a little less than the one before, so a few hard sets of the right exercises do most of the work.',
       'Big multi-joint lifts come first because they train the most muscle per minute. Small exercises are added only when time allows.',
       'The time includes a 5-minute warm-up and about 2–3 minutes rest between sets of big lifts. Short rest makes the next set weaker, which wastes the time you saved.',
