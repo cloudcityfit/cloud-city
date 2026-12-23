@@ -95,6 +95,10 @@ export const store = {
   get restPasses() { return read('restPasses', []); },
   set restPasses(v) { write('restPasses', v); },
 
+  // The missed week (Monday key) I said no to when asked about the rest pass.
+  get restPassNo() { return read('restPassNo', ''); },
+  set restPassNo(v) { write('restPassNo', v); },
+
   get installHintDismissed() { return read('installHintDismissed', false); },
   set installHintDismissed(v) { write('installHintDismissed', v); },
   // iPhone only: the home screen card can be put off a week at a time, never for good (ISO date).

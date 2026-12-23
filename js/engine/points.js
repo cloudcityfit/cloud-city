@@ -121,6 +121,20 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
   return { weeks, now: nowKey, streak, pass: { ready, back: ready ? 0 : lastPass + PTS.passEvery - i, usingNow } };
 }
 
+// Sick or away last week and never opened the app? The rest pass can still cover that week, all through the next one.
+// Returns { week, streak: the streak it brings back, real, planned: workouts done and needed that week }, or null when it can't help.
+export function missedPass(workouts, planned, now = new Date(), passes = []) {
+  const last = weekStart(now); last.setDate(last.getDate() - 7);
+  const week = weekKey(last);
+  if ((passes || []).includes(week)) return null;
+  const pts = weekPoints(workouts, planned, now, [...(passes || []), week]);
+  const w = pts.weeks.find((x) => x.week === week);
+  if (!w?.passUsed) return null;
+  const need = typeof planned === 'function' ? planned(pts.now) : planned;
+  if (streakRisk(pts, need, workouts, now)?.kind === 'lost') return null; // too late to hit this week too, so the streak would end again on Sunday and the pass be wasted
+  return { week, streak: pts.streak - (pts.weeks[pts.weeks.length - 1].hit ? 1 : 0), real: w.real, planned: typeof planned === 'function' ? planned(week) : planned };
+}
+
 // How this week's streak stands. today: true while today can still add a workout (one a day counts).
 // need: workouts still missing. left: days that can still add one. Returns null when there is nothing to warn about, else
 // { kind: 'lost' (too few days left), 'today' (every day left is needed, starting today), 'soon' (one spare day, or it starts tomorrow), need, left, trainedToday }.

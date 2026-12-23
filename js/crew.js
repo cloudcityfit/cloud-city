@@ -4,7 +4,7 @@
 import { store } from './store.js';
 import { newBests, weekly, weekKey, improvementThisWeek } from './engine/progress.js';
 import { cleanDayName } from './engine/program.js';
-import { weekPoints, planInWeek, logPlan, seedPlanLog, countsAsWorkout } from './engine/points.js';
+import { weekPoints, planInWeek, logPlan, seedPlanLog, countsAsWorkout, missedPass } from './engine/points.js';
 
 export const HELPER_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
 // Testing on this PC only: a stand-in helper can be named in localStorage 'cc:dev:helper'. Ignored on the live site.
@@ -59,6 +59,8 @@ export const plannedDays = (now = new Date()) => planIn(planLog())(weekKey(now))
 
 // This phone's points for every week of its history (see js/engine/points.js).
 export const myPoints = (now = new Date()) => weekPoints(store.workouts, planIn(planLog()), now, store.restPasses);
+
+export const missedWeek = (now = new Date()) => missedPass(store.workouts, planIn(planLog()), now, store.restPasses);
 
 // What one workout added to its week: { total, work, plan, bests, streak }.
 export function pointsFrom(id, now = new Date()) {
