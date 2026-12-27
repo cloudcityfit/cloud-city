@@ -294,7 +294,7 @@ function tooMany_(bucket, perMinute) {
 // (day, exercises, sets, new bests) and their week's numbers. Never weights.
 
 var TABLES = {
-  Members: ['id', 'name', 'token_hash', 'joined', 'last_seen', 'moved'],
+  Members: ['id', 'name', 'token_hash', 'joined', 'last_seen', 'moved', 'gym'],
   Workouts: ['member', 'id', 'date', 'title', 'exercises', 'sets', 'bests', 'updated'],
   Cheers: ['workout_member', 'workout', 'member', 'at'],
   Voices: ['id', 'workout_member', 'workout', 'member', 'seconds', 'mime', 'file', 'at'],
@@ -555,6 +555,7 @@ function crewSync_(body) {
     var cutoff = cutoff_();
 
     me.name = cleanText_(body.name, 24) || me.name;
+    if (typeof body.gym === 'string' && /^[a-z]{1,12}$/.test(body.gym)) me.gym = body.gym; // which gym their cloud man stands in
     me.last_seen = now;
     save_(members);
 
@@ -611,7 +612,7 @@ function feed_(members, workouts, cheers, weeks, me, weekKey, voices) {
   recent.forEach(function (r) { keys[r.member + '|' + r.id] = true; });
   return {
     me: me.id,
-    members: members.rows.map(function (m) { return { id: m.id, name: m.name }; }),
+    members: members.rows.map(function (m) { return { id: m.id, name: m.name, gym: m.gym || '' }; }),
     workouts: recent.map(function (r) {
       return { member: r.member, id: r.id, date: r.date, title: r.title, exercises: Number(r.exercises), sets: Number(r.sets), bests: Number(r.bests) };
     }),

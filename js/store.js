@@ -27,6 +27,10 @@ export const store = {
   get profile() { return read('profile', null); },
   set profile(v) { write('profile', { ...v, updatedAt: new Date().toISOString() }); },
 
+  // Which gym is drawn behind the cloud man on Me (GYMS in js/app.js).
+  get gym() { return read('gym', null); },
+  set gym(v) { write('gym', v); },
+
   get program() { return read('program', null); },
   set program(v) { write('program', v); },
 

@@ -831,11 +831,11 @@ const GOALS = [
   { id: 'fatloss', name: 'Lose fat, keep muscle', sub: 'Lifting while you diet' },
 ];
 
-// Each setup step is its own screen in the browser history (#/setup/0 ... #/setup/6),
+// Each setup step is its own screen in the browser history (#/setup/0 ... #/setup/7),
 // so the Back button and the phone's own back gesture both go back exactly one step.
 function setupStepFromHash() {
   const [, route, param] = location.hash.split('/');
-  return route === 'setup' ? Math.min(6, Math.max(0, Number(param) || 0)) : 0;
+  return route === 'setup' ? Math.min(7, Math.max(0, Number(param) || 0)) : 0;
 }
 
 // iPhone, before anything is typed: the home screen app keeps its own separate storage, so a setup done in Safari would have to be
@@ -881,7 +881,8 @@ function renderSetup() {
   }
   const s = setupState, d = s.data;
   // Building your own skips the questions only a ready-made plan needs.
-  const order = d.own ? ['name', 'how', 'days', 'goal', 'gear'] : ['name', 'how', 'days', 'time', 'goal', 'avoid', 'gear'];
+  // The gym is only asked the first time; after that it's under Customize on Me.
+  const order = ['name', s.editing ? null : 'gym', ...(d.own ? ['how', 'days', 'goal', 'gear'] : ['how', 'days', 'time', 'goal', 'avoid', 'gear'])].filter(Boolean);
   s.step = Math.min(order.length - 1, setupStepFromHash());
   const at = order[s.step];
   sessionStorage.setItem('cc:setup', JSON.stringify(s));
@@ -918,6 +919,10 @@ function renderSetup() {
       h('label', { class: 'small muted' }, "What's your name?"), h('div', { style: 'margin-top:8px' }, input),
       h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, btn)),
     ];
+  } else if (at === 'gym') {
+    body = [...head('Pick your gym', 'Your cloud man trains here, and your crew sees it. You can change it anytime.'),
+      h('div', { class: 'choices cols-3', style: 'margin-top:20px' }, GYMS.map((g) => h('button', { class: 'choice gym-pick', 'aria-pressed': String(d.gym === g.id), onclick: () => { d.gym = g.id; renderSetup(); } }, gymScene(g.id), g.name))),
+      nextBtn(!!d.gym)];
   } else if (at === 'how') {
     const pick = (own, name, sub) => h('button', { class: 'choice big', 'aria-pressed': String(d.own === own), onclick: () => { d.own = own; renderSetup(); } }, name, h('span', { class: 'sub' }, sub));
     body = [...head('How do you want to train?', 'You can switch later.'),
@@ -1047,6 +1052,7 @@ function finishSetup() {
   const profile = { name: d.name.trim(), daysPerWeek: d.daysPerWeek, minutes: d.minutes, goal: d.goal, avoid: own ? [] : d.avoid, equipment: d.equipment, dumbbellMax: d.dumbbellMax ? Number(d.dumbbellMax) : null };
   if (store.crewMember && store.crewMember.name === store.profile?.name && profile.name !== store.profile.name) renameCrew(profile.name.slice(0, 24)).catch(() => {});
   store.profile = profile;
+  if (d.gym) store.gym = d.gym;
   if (stay) changePlan(() => { store.program = { ...cur, goal: profile.goal, daysPerWeek: profile.daysPerWeek }; });
   else switchProgram(own ? ownProgram(profile) : buildProgram(profile));
   setupState.editing = true;
@@ -1167,8 +1173,8 @@ async function emailBackup(btn, email = store.backupEmail) {
   } catch (e) {
     toast(e.message === 'Bad email' ? "That email address didn't work. Check it and try again."
       : e.status === 401 ? "Your crew code didn't work. Check it with Rico."
-      : e.status === 429 ? 'Too many backup emails right now. Try again tomorrow, or tap Save backup in Me.'
-      : e.status ? "Couldn't email it. Try again later, or tap Save backup in Me."
+      : e.status === 429 ? 'Too many backup emails right now. Try again tomorrow, or open Backup in Me and tap Save backup.'
+      : e.status ? "Couldn't email it. Try again later, or open Backup in Me and tap Save backup."
       : "Couldn't email it. Check your signal and try again.");
     return false;
   } finally { mailing = false; btn.disabled = false; btn.textContent = label; }
@@ -1194,7 +1200,7 @@ function askEmail(monthly = null) {
       : 'You get your whole history as a file, with steps to put it back in the app. The app remembers your email for next time.'),
     input, btn,
     monthly ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { store.backupSnoozeUntil = nextAsk(); close(); } }, 'No thanks') : null,
-    h('p', { class: 'tiny muted', style: 'margin-top:14px' }, "It has your weights and notes in it, and it's sent from Rico's email, so Rico could see it. To keep it private, use Save backup in Me instead."),
+    h('p', { class: 'tiny muted', style: 'margin-top:14px' }, "It has your weights and notes in it, and it's sent from Rico's email, so Rico could see it. To keep it private, open Backup in Me and use Save backup instead."),
     monthly ? h('p', { class: 'tiny muted', style: 'margin-top:8px' }, LATER) : null);
 }
 const nextAsk = () => new Date(Date.now() + 30 * DAY).toISOString();
@@ -1267,7 +1273,7 @@ function installCard() {
     has ? h('ol', { class: 'small steps' },
       h('li', {}, 'Tap ', h('b', {}, 'Save backup'), ' below.'),
       h('li', {}, 'Tap the Share button (square with an arrow), then ', h('b', {}, 'Add to Home Screen'), '.'),
-      h('li', {}, 'Open Cloud City from your home screen, go to ', h('b', {}, 'Me'), ' and tap ', h('b', {}, 'Restore backup'), '.'))
+      h('li', {}, 'Open Cloud City from your home screen, go to ', h('b', {}, 'Me'), ', open ', h('b', {}, 'Backup'), ' and tap ', h('b', {}, 'Restore backup'), '.'))
       : h('p', { class: 'small', style: 'margin-top:8px' }, 'Tap the Share button (square with an arrow), then ', h('b', {}, 'Add to Home Screen'), ', and use Cloud City from there.'),
     h('div', { class: 'row', style: 'margin-top:10px' },
       has ? h('button', { class: 'btn small primary', onclick: () => saveBackup() }, 'Save backup') : null,
@@ -2498,6 +2504,7 @@ function renderCrew() {
   const feed = store.crewFeed;
   const me = store.crewMember.id;
   const names = Object.fromEntries((feed?.members || []).map((m) => [m.id, m.name]));
+  const gyms = Object.fromEntries((feed?.members || []).map((m) => [m.id, m.gym])); // empty until that friend's app is updated: they get the first gym
   const nameOf = (id) => (id === me ? 'You' : names[id] || 'Someone');
   const p = crewPoints();
   const champs = p ? champsOf(p) : [];
@@ -2563,9 +2570,9 @@ function renderCrew() {
         p.prev.some((r) => r.pts > 0) ? drop('prev', "Last week's top 3", boardList(p.prev, me, nameOf)) : null),
       h('div', { class: 'card' },
         drop('crew', `👥 Who's in the crew (${crew.length})`,
-          h('ul', { class: 'exlist' }, crew.map((m) => h('li', {},
-            h('span', {}, nameOf(m.id), m.won ? h('span', { class: 'muted' }, ` 👑 ${m.won}`) : null),
-            h('span', { class: 'sets' }, `${ptsTxt(m.lifetime)} lifetime`)))),
+          h('ul', { class: 'crew-strips' }, crew.map((m) => h('li', { class: m.id === me ? 'me' : null }, gymScene(m.id === me ? store.gym : gyms[m.id]),
+            h('b', {}, nameOf(m.id), m.won ? ` 👑 ${m.won}` : null),
+            h('span', { class: 'small' }, `${ptsTxt(m.lifetime)} lifetime`)))),
           h('p', { class: 'tiny muted', style: 'margin-top:8px' }, '👑 = weeks won. Lifetime points never reset.'))),
     ];
   } else {
@@ -2599,19 +2606,44 @@ function renderCrew() {
 }
 
 // ---------- Me ----------
-function editName() {
+// The gyms the cloud man stands in, on Me and in the crew. The first one is for anyone who hasn't picked. Art and sources: design/me-gym.
+// at: where his feet are and how tall he is, in % of the picture: [across, down, height]. Set by eye to the middle of each platform.
+const GYMS = [{ id: 'brick', name: 'Iron gym', at: [68, 86, 53] }, { id: 'garage', name: 'Garage gym', at: [66, 86, 53] },
+  { id: 'dungeon', name: 'Dungeon', at: [67, 83.5, 53] }, { id: 'beach', name: 'Beach gym', at: [67.5, 86.5, 53] },
+  { id: 'viking', name: 'Viking hall', at: [67, 80.5, 50] }, { id: 'pirate', name: 'Pirate ship', at: [67, 80.5, 50] },
+  { id: 'space', name: 'Space station', at: [61, 79.5, 50] }, { id: 'cats', name: 'Cat café', at: [61, 83.5, 50] },
+  { id: 'glam', name: 'Pink glam', at: [73, 80, 50] }, { id: 'fairy', name: 'Fairy garden', at: [64, 79, 50] },
+  { id: 'plants', name: 'Plant studio', at: [62, 84.5, 50] }, { id: 'dog', name: "June's Gym", at: [69, 82, 45] }];
+const gymOf = (id) => GYMS.find((g) => g.id === id) || GYMS[0];
+const gymPic = (id) => `img/gym-${gymOf(id).id}.webp`;
+const gymScene = (id) => { const [x, y, tall] = gymOf(id).at;
+  return h('span', { class: 'gym-scene', 'aria-hidden': 'true' }, h('span', { class: 'gs-stage', style: `--x:${x}%;--y:${y}%;--tall:${tall}%` },
+    h('img', { class: 'gs-gym', src: gymPic(id), alt: '' }), h('span', { class: 'gs-shadow' }), h('img', { class: 'gs-man', src: 'img/cloudman-gym.webp', alt: '' }))); };
+
+function customize() {
   const crew = store.crewMember;
+  let gym = gymOf(store.gym).id;
   const save = () => {
     const n = name.value.trim();
     if (!n) { name.focus(); return; }
-    store.profile = { ...store.profile, name: n };
-    if (crew) renameCrew(n).catch(() => {});
-    close(); toast('Name saved'); renderMe();
+    if (n !== store.profile.name) {
+      store.profile = { ...store.profile, name: n };
+      if (crew) renameCrew(n).catch(() => {});
+    }
+    const moved = gym !== store.gym;
+    store.gym = gym;
+    if (crew && moved) syncAgain().catch(() => {}); // the crew sees your gym too
+    close(); toast('Saved'); renderMe();
   };
-  const name = h('input', { class: 'field', maxlength: 24, value: store.profile.name, autocomplete: 'given-name', 'aria-label': 'Your name', style: 'margin-top:14px', onkeydown: (e) => { if (e.key === 'Enter') save(); } });
-  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Change your name'),
-    crew ? h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Your crew will see the new name too.') : null, name,
-    h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: save }, 'Save'));
+  const name = h('input', { class: 'field', id: 'my-name', maxlength: 24, value: store.profile.name, autocomplete: 'given-name', style: 'margin-top:8px', onkeydown: (e) => { if (e.key === 'Enter') save(); } });
+  const pick = (g) => h('button', { class: 'choice gym-pick', 'aria-pressed': String(g.id === gym), onclick: (e) => { gym = g.id; [...e.currentTarget.parentElement.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } },
+    gymScene(g.id), g.name);
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Customize'),
+    h('label', { class: 'cust-label', for: 'my-name' }, 'Your name'), name,
+    crew ? h('p', { class: 'small muted', style: 'margin-top:6px' }, 'If you change it, your crew sees the new name too.') : null,
+    h('div', { class: 'cust-label', id: 'gym-label' }, 'Your gym'),
+    h('div', { class: 'choices cols-3', role: 'group', 'aria-labelledby': 'gym-label', style: 'margin-top:8px' }, GYMS.map(pick)),
+    h('div', { class: 'cust-save' }, h('button', { class: 'btn primary block', onclick: save }, 'Save')));
 }
 
 // Shows what is in the file and on the phone, then puts the two together. Nothing on the phone is erased.
@@ -2654,9 +2686,9 @@ function renderMe() {
   } });
   mount([
     topbar('Me'),
-    h('div', { class: 'card me-top' }, h('img', { src: 'img/cloudman-stand.webp', alt: '' }),
-      h('h1', { class: p.name.length > 9 ? 'long' : null }, p.name), h('p', { class: 'muted' }, goalName),
-      h('button', { class: 'btn small', 'aria-label': 'Change your name', onclick: editName }, '✎ Edit name')),
+    h('div', { class: 'card me-top' }, gymScene(store.gym),
+      h('div', { class: 'me-who' }, h('h1', { class: p.name.length > 9 ? 'long' : null }, p.name), h('p', {}, goalName)),
+      h('button', { class: 'btn small block', onclick: customize }, '✎ Customize')),
     h('div', { class: 'card setlist' },
       own ? setRow('📋', 'My workouts', plural(store.program.days.length, 'workout'), () => go('#/plan'))
         : setRow('📋', 'My plan', week > 8 ? '8 weeks done' : `Week ${week} of 8`, () => go('#/plan'), weekBar(week)),
@@ -2689,10 +2721,10 @@ function renderMe() {
       evidenceKey(),
       h('hr', { class: 'sci-break' }),
       Object.values(REFS).sort((a, b) => EVIDENCE[a.type].rank - EVIDENCE[b.type].rank).map(refItem)),
-    h('div', { class: 'section-title' }, 'Backup'),
-    h('div', { class: 'card' },
-      h('p', { class: 'small' }, "A backup is a file with everything in it: your workouts, weights, notes, plan and crew spot. If you lose this phone, it's how you get them back."),
-      h('p', { class: 'small muted', style: 'margin-top:8px' }, `${store.lastBackup ? `Last backup: ${longDay(store.lastBackup)}.` : 'No backup yet.'} The app reminds you about once a month.`),
+    h('div', { class: 'card past' }, drop('backup', [h('span', { class: 'sci-pic', 'aria-hidden': 'true' }, '💾'), h('span', { class: 'grow' }, 'Backup',
+      h('span', { class: 'small muted past-sub' }, store.lastBackup ? `Last one ${longDay(store.lastBackup)}` : 'No backup yet'))],
+      h('p', { class: 'small', style: 'margin-top:12px' }, "A backup is a file with everything in it: your workouts, weights, notes, plan and crew spot. If you lose this phone, it's how you get them back."),
+      h('p', { class: 'small muted', style: 'margin-top:8px' }, 'The app reminds you about once a month.'),
       backupWay('✉️', 'Email my backup', "Sends the file to your inbox, so it's safe even if this phone is gone. The easiest choice.",
         store.crewCode ? "Type your email the first time. After that it's one tap. It's sent from Rico's email, so Rico could see it." : 'This one needs the crew code. Get it from Rico and join on the Cloud Crew tab.',
         store.crewCode ? [h('button', { class: 'btn small primary block', onclick: (e) => emailBackup(e.currentTarget) }, 'Email my backup'), emailLine()]
@@ -2703,7 +2735,7 @@ function renderMe() {
       backupWay('📲', 'Restore backup', 'Puts a backup back in the app, on this phone or a new one. Workouts already here stay.',
         'If you emailed it, save the file from that email to your phone first. Then tap Restore backup and pick the file.',
         [h('button', { class: 'btn small block', onclick: () => fileInput.click() }, 'Restore backup'), fileInput]),
-      drop('data', 'Where your data is', h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud Crew only gets short summaries of your workouts, never your weights. Your full history only leaves this phone in a backup you email or save.'))),
+      drop('data', 'Where your data is', h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud Crew only gets short summaries of your workouts, never your weights. Your full history only leaves this phone in a backup you email or save.')))),
     h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
       if (confirm('Erase everything on this phone and start over?') && confirm('Really erase all workouts and history? This cannot be undone.')) { store.resetAll(); setupState = null; go('#/setup'); }
     } }, 'Erase everything and start over')),

@@ -112,7 +112,7 @@ export function syncCrew() {
   const pts = myPoints(now);
   const points = pts.weeks.filter((w) => w.real || w.week === pts.now).slice(-300)
     .map((w) => ({ week: w.week, real: w.real, work: w.work, plan: w.plan, bests: w.bests, streak: w.streak }));
-  syncing = callHelper({ action: 'sync', ...auth(), name: store.crewMember.name, workouts: summaries(store.workouts, now), week: weekStats(now, pts), points })
+  syncing = callHelper({ action: 'sync', ...auth(), name: store.crewMember.name, gym: store.gym || '', workouts: summaries(store.workouts, now), week: weekStats(now, pts), points })
     .then((r) => {
       const feed = { me: r.me, members: r.members, workouts: r.workouts, cheers: r.cheers, board: r.board, voices: r.voices || [], points: r.points || null, week: weekKey(now), at: now.toISOString() };
       store.crewFeed = feed;
