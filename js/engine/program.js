@@ -38,12 +38,18 @@ export const SPLIT_NAMES = {
 
 // What a plan day is called: "Upper body A", "Lower body A", "Upper body B"... A letter only when the plan has two or more of that kind.
 // No "Day 3" numbers: the order carries over from week to week, so a number reads like the wrong day of this week.
+// title: the name the person gave it, if they did.
 export function dayTitle(days, i) {
+  return days[i].title || standardTitle(days, i);
+}
+export function standardTitle(days, i) {
   const focus = days[i].focus, same = days.filter((d) => d.focus === focus);
   if (same.length < 2) return focus;
   const letter = 'ABCDEF'[same.indexOf(days[i])];
   return focus.includes(' (') ? focus.replace(' (', ` ${letter} (`) : `${focus} ${letter}`;
 }
+// "Push A (chest, shoulders)" → ["Push A", "chest, shoulders"]
+export const titleParts = (t) => { const m = /^(.+?) \((.+)\)$/.exec(t); return m ? [m[1], m[2]] : [t, '']; };
 // Workouts saved before Dec 22, 2026 were named "Day 2 · Lower body".
 export const cleanDayName = (s) => String(s || 'Workout').replace(/^Day \d+ · /, '');
 
@@ -232,6 +238,11 @@ function freshDay(day, std, base, profile, usedInProgram, vary, dayMain) {
   return { key: std.key, focus: day.focus, items };
 }
 
+// ---------- a plan the person builds themselves ----------
+// Nothing is scheduled: it starts without workouts, and they pick one whenever they train. daysPerWeek is only the weekly goal.
+export const ownProgram = (profile) => ({ createdAt: new Date().toISOString(), own: true, goal: profile.goal, minutes: profile.minutes, daysPerWeek: profile.daysPerWeek, split: 'Your own workouts', days: [] });
+export const ownDay = (items = []) => ({ focus: 'Workout', items });
+
 // The spots and sets the app picked by itself, so a later routine can tell the person's own changes from its own choices.
 export const baseOf = (items) => items.map((it) => [it.slot, it.sets]);
 
@@ -256,7 +267,7 @@ export function buildProgram(profile, { prev = null, stalled = [] } = {}) {
       // Nothing changed by hand, and new equipment opens up other spots: the standard day fits best.
       const untouched = old?.base && JSON.stringify(baseOf(old.items)) === JSON.stringify(old.base);
       const day = !old || (untouched && slots(old.base) !== slots(bases[i])) ? d : freshDay(old, d, bases[i], profile, kept, vary, mainOf(i));
-      return { ...day, base: bases[i] };
+      return { ...day, ...(old?.title ? { title: old.title } : {}), base: bases[i] };
     }),
   };
   program.days.forEach((d, i) => { d.name = 'Day ' + (i + 1); });

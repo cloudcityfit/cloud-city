@@ -9,7 +9,7 @@ const workoutsOf = (d) => (Array.isArray(d.workouts) ? d.workouts : []).filter(o
 // True when the file really is a Cloud City backup the app can open.
 export function validBackup(b) {
   const d = b && b.app === 'cloud-city' && b.data;
-  return !!(d && d.profile && d.program && Array.isArray(d.program.days) && d.program.days.length && (d.workouts === undefined || Array.isArray(d.workouts)));
+  return !!(d && d.profile && d.program && Array.isArray(d.program.days) && (d.program.days.length || d.program.own) && (d.workouts === undefined || Array.isArray(d.workouts)));
 }
 
 // One list from two; when both have an item, the one changed last wins (a wins a tie).
@@ -22,7 +22,7 @@ function union(a, b, key) {
   return [...out.values()];
 }
 
-const planOf = (p) => JSON.stringify(p && [p.createdAt, p.days.map((d) => d.items.map((it) => [it.exId, it.sets]))]);
+const planOf = (p) => JSON.stringify(p && [p.createdAt, p.days.map((d) => [d.title || '', d.items.map((it) => [it.exId, it.sets])])]);
 
 // What to tell the person before they tap Restore.
 export function compareBackup(phone, file) {
