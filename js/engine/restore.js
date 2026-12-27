@@ -46,11 +46,11 @@ export function mergeBackup(phone, file, keep, now = new Date()) {
   out.notes = { ...b.notes, ...a.notes };
   out.restPasses = [...new Set([...(a.restPasses || []), ...(b.restPasses || [])])].sort();
 
-  // Old routines from both, plus the plan that wasn't picked if it was ever trained.
+  // Old routines from both, plus the plan that wasn't picked if it was ever trained or built by hand.
   const past = union(a.pastPrograms, b.pastPrograms, 'createdAt').filter((p) => p.createdAt !== out.program.createdAt);
   const other = b.program;
   if (other && other.createdAt !== out.program.createdAt && !past.some((p) => p.createdAt === other.createdAt)
-    && (other.startedAt || workoutsOf(b).some((w) => w.date >= other.createdAt))) {
+    && ((other.own && other.days.length) || other.startedAt || workoutsOf(b).some((w) => w.date >= other.createdAt))) {
     past.push({ ...other, startedAt: other.startedAt || other.createdAt, endedAt: new Date(now).toISOString(), weeksDone: programWeek(other, workoutsOf(b), now) });
   }
   out.pastPrograms = past.sort((x, y) => String(y.endedAt).localeCompare(String(x.endedAt))).slice(0, 12);
@@ -61,7 +61,7 @@ export function mergeBackup(phone, file, keep, now = new Date()) {
   out.planLog = logPlan([...log.values()].sort((x, y) => x.week.localeCompare(y.week)), out.program.daysPerWeek, out.workouts, now);
 
   // A half-finished workout only fits the plan it was started from.
-  const draftFrom = [a, b].find((d) => d.draft && d.program?.createdAt === out.program.createdAt);
+  const draftFrom = [a, b].find((d) => d.draft && d.program?.createdAt === out.program.createdAt && out.program.days[d.draft.dayIdx]);
   if (draftFrom) out.draft = draftFrom.draft; else delete out.draft;
 
   // Crew spot: the id, its saved feed and what was seen belong together.

@@ -1,13 +1,16 @@
-// Cloud City helper (Google Apps Script web app). Two jobs:
+// Cloud City helper (Google Apps Script web app). Three jobs:
 //  1. Photo: a lifter photographs a gym machine; Claude says what it is so the app can add it.
 //  2. Cloud Crew: friends share workout summaries (never weights), cheers and a weekly board,
 //     kept in a Google Sheet called "Cloud City Crew" that Rico can open.
+//  3. Backup: when someone taps "Email my backup", their backup file is mailed to the address they typed.
+//     It is not kept in the Sheet or in Drive (Gmail may keep a copy in Sent).
 // The Anthropic API key lives only in Script Properties, never in the app.
 //
 // Script Properties (Project Settings > Script Properties), typed in by Rico:
 //   ANTHROPIC_API_KEY  the key from the Anthropic Console
 //   CREW_CODE          the code friends type into the app once (it is also the crew invite)
 //   CREW_SHEET_ID      filled in by setupCrew()
+//   BACKUPS_SENT       filled in by the helper: how many backup emails went out today
 //   VOICE_FOLDER_ID    filled in the first time someone sends a voice note (a Drive folder "Cloud City Crew voice notes")
 //
 // Deploy > New deployment > Web app: Execute as Me, Who has access: Anyone.
@@ -23,6 +26,10 @@ var PHOTOS_PER_MINUTE = 20;    // a stuck loop on one phone can't run up the bil
 var CREW_PER_MINUTE = 120;
 var CREW_DAYS = 14;            // the crew sees the last 2 weeks
 var MAX_MEMBERS = 50;
+var MAX_BACKUP_CHARS = 12000000; // a phone can't hold more than about 5 MB
+var BACKUPS_PER_DAY = 30;        // for everyone together, so Rico's other scripts never run out of emails
+var BACKUPS_PER_ADDRESS = 3;     // to one address in 6 hours
+var APP_URL = 'https://cloudcityfit.github.io/cloud-city/';
 
 function doPost(e) {
   var props = PropertiesService.getScriptProperties();
@@ -47,6 +54,7 @@ function doPost(e) {
       if (action === 'voice') return crewVoice_(body);
       if (action === 'voicePlay') return crewVoicePlay_(body);
       if (action === 'voiceDelete') return crewVoiceDelete_(body);
+      if (action === 'backup') return emailBackup_(body);
     } catch (err) {
       console.error('Crew ' + action + ' failed: ' + (err && err.stack || err));
       return reply_(500, { error: 'Crew failed' });
@@ -124,6 +132,67 @@ function checkSetup() {
   });
   if (res.getResponseCode() !== 200) throw new Error('The key was refused (' + res.getResponseCode() + '). Make a new key in the Anthropic Console and paste it again.');
   console.log('All set. The key works and the crew code is saved.');
+}
+
+// Run once from the editor after pasting this version: Google asks for permission to send email. Sends nothing.
+function setupEmail() {
+  console.log('Email is ready. Emails left today: ' + MailApp.getRemainingDailyQuota());
+}
+
+// Mails one person's backup file to the address they typed. Only a real Cloud City backup goes out, and the words
+// in the email are always the same, so the helper can't be used to send anything else.
+function emailBackup_(body) {
+  var email = typeof body.email === 'string' ? body.email.trim() : '';
+  if (email.length > 100 || !/^[^\s@<>",;:()\[\]\\]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(email)) return reply_(400, { error: 'Bad email' });
+  var file;
+  if (typeof body.backup !== 'string' || body.backup.length > MAX_BACKUP_CHARS) return reply_(400, { error: 'Bad backup' });
+  try { file = JSON.parse(body.backup); } catch (err) { return reply_(400, { error: 'Bad backup' }); }
+  if (!file || file.app !== 'cloud-city' || !file.data || !file.data.profile || !Array.isArray(file.data.workouts || [])) return reply_(400, { error: 'Bad backup' });
+  if (!mailSlot_(email)) return reply_(429, { error: 'Too many emails' });
+
+  var day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var n = (file.data.workouts || []).length;
+  var what = n + (n === 1 ? ' workout' : ' workouts');
+  var steps = [
+    'Save the attached file to your phone.',
+    'Open Cloud City. On a new phone, go through the setup questions first.',
+    'Go to Me and tap Restore backup.',
+    'Pick the file. Workouts already on the phone stay.',
+  ];
+  var text = 'Your Cloud City backup is attached: ' + what + '. Keep this email.\n\nTo put it back in the app:\n'
+    + steps.map(function (s, i) { return (i + 1) + '. ' + s; }).join('\n')
+    + '\n\n' + APP_URL + '\n\nYou got this because someone typed your address in Cloud City. Not you? Just delete it.';
+  var html = '<div style="font:16px/1.5 Arial,sans-serif;max-width:480px"><p><b>Your Cloud City backup is attached: ' + what + '.</b><br>Keep this email.</p>'
+    + '<p>To put it back in the app:</p><ol>' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>'
+    + '<p><a href="' + APP_URL + '">Open Cloud City</a></p>'
+    + '<p style="color:#666;font-size:13px">You got this because someone typed your address in Cloud City. Not you? Just delete it.</p></div>';
+  MailApp.sendEmail({
+    to: email,
+    name: 'Cloud City',
+    subject: 'Your Cloud City backup, ' + day,
+    body: text,
+    htmlBody: html,
+    attachments: [Utilities.newBlob(body.backup, 'application/json', 'cloud-city-backup-' + day + '.json')],
+  });
+  return reply_(200, { ok: true });
+}
+
+// Counts this email against the limits. False when a limit is reached.
+function mailSlot_(email) {
+  return withLock_(function () {
+    if (MailApp.getRemainingDailyQuota() < 20) return false;
+    var cache = CacheService.getScriptCache();
+    var key = 'mail_' + hash_(email.toLowerCase());
+    var mine = Number(cache.get(key) || 0);
+    var props = PropertiesService.getScriptProperties();
+    var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    var saved = String(props.getProperty('BACKUPS_SENT') || '').split(' '); // "2026-12-27 4"
+    var sent = saved[0] === today ? Number(saved[1]) || 0 : 0;
+    if (mine >= BACKUPS_PER_ADDRESS || sent >= BACKUPS_PER_DAY) return false;
+    cache.put(key, String(mine + 1), 21600);
+    props.setProperty('BACKUPS_SENT', today + ' ' + (sent + 1));
+    return true;
+  });
 }
 
 function buildRequest_(image, catalog, groups, loads) {

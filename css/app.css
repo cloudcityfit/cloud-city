@@ -185,7 +185,7 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 
 .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, #000 70%, rgba(0,0,0,0)); z-index: 5; }
-.bottom-bar .inner { max-width: 560px; margin: 0 auto; }
+.bottom-bar .inner { max-width: 528px; margin: 0 auto; }
 
 /* Tab bar */
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: rgba(11,11,11,0.96);
@@ -226,6 +226,7 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
   animation: fade 0.15s ease-out; }
 .sheet { width: 100%; max-width: 560px; max-height: 86dvh; overflow: auto; background: #191919; border-radius: 22px 22px 0 0;
   padding: 10px 18px calc(24px + env(safe-area-inset-bottom)); animation: up 0.2s ease-out; }
+.sheet:focus { outline: none; }
 .sheet .grab { width: 40px; height: 5px; border-radius: 5px; background: #3a3a3a; margin: 0 auto 12px; }
 .sheet .head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .sheet .head img { width: 44px; height: 44px; border-radius: 50%; }
@@ -239,14 +240,24 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
 .ref .finding { color: var(--text); font-size: 14px; font-weight: 600; margin-top: 6px; line-height: 1.4; }
 .ref .ref-links { display: flex; gap: 18px; align-items: center; margin-top: 4px; font-size: 14px; }
 .ref .ref-links .linkbtn { color: var(--muted); font-size: 14px; padding: 6px 0; }
-.ref .ref-links a { font-weight: 600; text-decoration: none; }
+.ref .ref-links a { font-weight: 600; text-decoration: none; padding: 10px 0; }
 .ref .cite { color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 4px; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; }
 .ref .ev { margin: 0; }
 .opt { display: block; width: 100%; text-align: left; padding: 14px; border-radius: 12px; border: 0; background: var(--surface-2); margin-top: 8px; cursor: pointer; font-weight: 600; }
 .opt.danger { color: var(--down); }
 
 .toast { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-  background: #2e2e2e; padding: 12px 18px; border-radius: 12px; z-index: 60; font-weight: 600; max-width: 90vw; }
+  background: #2e2e2e; padding: 12px 18px; border-radius: 12px; z-index: 60; font-weight: 600; width: max-content; max-width: 90vw; }
+/* Me: the three ways to back up */
+.way { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.way-head { display: flex; align-items: flex-start; gap: 14px; }
+.way-head b { display: block; font-size: 17px; }
+.way > p { margin: 10px 0 12px; }
+.way > .mail-to { margin: 8px 0 0; }
+.way + .crew-drop { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mail-to { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.mail-to span { min-width: 0; overflow-wrap: anywhere; }
+.undo-bar { display: flex; align-items: center; gap: 16px; padding: 8px 8px 8px 18px; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(40px); opacity: 0.5; } }
@@ -434,9 +445,16 @@ select.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .bar i { display: block; height: 100%; border-radius: 9px; background: #8a8a8a; transition: width .3s; }
 /* progress through the workout: a lightning bolt lying on its side that charges up from the left */
 .bolt { height: 50px; margin: -10px 0 8px; filter: drop-shadow(0 0 5px rgba(243,193,79,.4)); }
-.bolt > span { display: block; height: 100%; background: #404040; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -4 400 52' preserveAspectRatio='none'%3E%3Cpath d='M0.0 28.0L72.9 20.7L61.7 34.2L161.5 20.6L149.5 36.7L247.5 21.7L236.7 37.1L318.4 21.9L313.8 27.9L400.0 16.0L400.0 16.0L330.2 20.1L341.6 10.1L263.3 20.9L276.5 4.3L178.5 19.3L190.5 3.4L86.3 19.8L95.1 7.3L0.0 28.0Z'/%3E%3Cpath d='M69.2 27.4L106.6 35.3L101.2 40.4L158.0 46.0L158.0 46.0L110.8 37.6L117.4 32.7L70.8 20.6Z'/%3E%3Cpath d='M161.0 21.4L204.3 7.3L199.9 2.7L242.0 -3.0L242.0 -3.0L192.1 -0.7L195.7 4.7L159.0 14.6Z'/%3E%3Cpath d='M245.1 29.4L280.1 38.0L275.0 42.3L336.0 46.0L336.0 46.0L285.0 39.7L291.9 36.0L246.9 22.6Z'/%3E%3Cpath d='M318.9 22.3L351.6 8.7L347.2 5.1L376.0 0.0L376.0 0.0L340.8 2.9L344.4 7.3L317.1 17.7Z'/%3E%3Cpath d='M112.4 36.0L130.0 31.5L150.0 35.0L150.0 35.0L130.0 28.5L111.6 32.0Z'/%3E%3Cpath d='M286.5 38.9L304.1 33.5L326.0 35.0L326.0 35.0L303.9 30.5L285.5 35.1Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -4 400 52' preserveAspectRatio='none'%3E%3Cpath d='M0.0 28.0L72.9 20.7L61.7 34.2L161.5 20.6L149.5 36.7L247.5 21.7L236.7 37.1L318.4 21.9L313.8 27.9L400.0 16.0L400.0 16.0L330.2 20.1L341.6 10.1L263.3 20.9L276.5 4.3L178.5 19.3L190.5 3.4L86.3 19.8L95.1 7.3L0.0 28.0Z'/%3E%3Cpath d='M69.2 27.4L106.6 35.3L101.2 40.4L158.0 46.0L158.0 46.0L110.8 37.6L117.4 32.7L70.8 20.6Z'/%3E%3Cpath d='M161.0 21.4L204.3 7.3L199.9 2.7L242.0 -3.0L242.0 -3.0L192.1 -0.7L195.7 4.7L159.0 14.6Z'/%3E%3Cpath d='M245.1 29.4L280.1 38.0L275.0 42.3L336.0 46.0L336.0 46.0L285.0 39.7L291.9 36.0L246.9 22.6Z'/%3E%3Cpath d='M318.9 22.3L351.6 8.7L347.2 5.1L376.0 0.0L376.0 0.0L340.8 2.9L344.4 7.3L317.1 17.7Z'/%3E%3Cpath d='M112.4 36.0L130.0 31.5L150.0 35.0L150.0 35.0L130.0 28.5L111.6 32.0Z'/%3E%3Cpath d='M286.5 38.9L304.1 33.5L326.0 35.0L326.0 35.0L303.9 30.5L285.5 35.1Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.bolt > span { display: block; height: 100%; background: #404040; }
+.bolt > span, .strike i { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -4 400 52' preserveAspectRatio='none'%3E%3Cpath d='M0.0 28.0L72.9 20.7L61.7 34.2L161.5 20.6L149.5 36.7L247.5 21.7L236.7 37.1L318.4 21.9L313.8 27.9L400.0 16.0L400.0 16.0L330.2 20.1L341.6 10.1L263.3 20.9L276.5 4.3L178.5 19.3L190.5 3.4L86.3 19.8L95.1 7.3L0.0 28.0Z'/%3E%3Cpath d='M69.2 27.4L106.6 35.3L101.2 40.4L158.0 46.0L158.0 46.0L110.8 37.6L117.4 32.7L70.8 20.6Z'/%3E%3Cpath d='M161.0 21.4L204.3 7.3L199.9 2.7L242.0 -3.0L242.0 -3.0L192.1 -0.7L195.7 4.7L159.0 14.6Z'/%3E%3Cpath d='M245.1 29.4L280.1 38.0L275.0 42.3L336.0 46.0L336.0 46.0L285.0 39.7L291.9 36.0L246.9 22.6Z'/%3E%3Cpath d='M318.9 22.3L351.6 8.7L347.2 5.1L376.0 0.0L376.0 0.0L340.8 2.9L344.4 7.3L317.1 17.7Z'/%3E%3Cpath d='M112.4 36.0L130.0 31.5L150.0 35.0L150.0 35.0L130.0 28.5L111.6 32.0Z'/%3E%3Cpath d='M286.5 38.9L304.1 33.5L326.0 35.0L326.0 35.0L303.9 30.5L285.5 35.1Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -4 400 52' preserveAspectRatio='none'%3E%3Cpath d='M0.0 28.0L72.9 20.7L61.7 34.2L161.5 20.6L149.5 36.7L247.5 21.7L236.7 37.1L318.4 21.9L313.8 27.9L400.0 16.0L400.0 16.0L330.2 20.1L341.6 10.1L263.3 20.9L276.5 4.3L178.5 19.3L190.5 3.4L86.3 19.8L95.1 7.3L0.0 28.0Z'/%3E%3Cpath d='M69.2 27.4L106.6 35.3L101.2 40.4L158.0 46.0L158.0 46.0L110.8 37.6L117.4 32.7L70.8 20.6Z'/%3E%3Cpath d='M161.0 21.4L204.3 7.3L199.9 2.7L242.0 -3.0L242.0 -3.0L192.1 -0.7L195.7 4.7L159.0 14.6Z'/%3E%3Cpath d='M245.1 29.4L280.1 38.0L275.0 42.3L336.0 46.0L336.0 46.0L285.0 39.7L291.9 36.0L246.9 22.6Z'/%3E%3Cpath d='M318.9 22.3L351.6 8.7L347.2 5.1L376.0 0.0L376.0 0.0L340.8 2.9L344.4 7.3L317.1 17.7Z'/%3E%3Cpath d='M112.4 36.0L130.0 31.5L150.0 35.0L150.0 35.0L130.0 28.5L111.6 32.0Z'/%3E%3Cpath d='M286.5 38.9L304.1 33.5L326.0 35.0L326.0 35.0L303.9 30.5L285.5 35.1Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
 .bolt i { display: block; height: 100%; width: var(--to); background: linear-gradient(180deg, #ffe9a8, var(--accent) 55%); animation: boltFill .5s ease-out; }
 .bolt.full { filter: drop-shadow(0 0 9px rgba(243,193,79,.8)); }
+/* every exercise done: the same bolt, standing up, strikes down the screen */
+.strike { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; filter: drop-shadow(0 0 14px #f3c14f); }
+.strike::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, #fff6d6, rgba(243,193,79,.6) 65%, rgba(243,193,79,.25)); animation: strikeFlash .95s ease-out both; }
+.strike i { position: absolute; left: 50%; top: 50%; width: 112vh; height: min(80vw, 440px); background: linear-gradient(180deg, #ffd766, #fff 45%, #fff 55%, #ffd766); transform: translate(-50%, -50%) rotate(90deg); animation: strikeBolt .95s ease-out both; }
+@keyframes strikeFlash { 0% { opacity: 0; } 10% { opacity: .75; } 30% { opacity: .15; } 42% { opacity: .5; } 100% { opacity: 0; } }
+@keyframes strikeBolt { 0% { clip-path: inset(0 100% 0 0); opacity: 1; } 12% { clip-path: inset(0); opacity: 1; } 60% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
 @keyframes boltFill { from { width: var(--from); } }
 @media (prefers-reduced-motion: reduce) { .bolt i { animation: none; } }
 .workout-name { overflow-wrap: anywhere; min-width: 0; }
@@ -483,7 +501,11 @@ ol.home-steps { margin-top: 0; gap: 12px; line-height: 1.45; }
 .ex-target { margin-top: 6px; }
 
 /* Progress: month calendar, a gold cloud on every day trained */
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; margin-top: 12px; justify-items: center; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 4px; justify-items: center; border-radius: 12px; }
+.cal-top { margin-top: 12px; }
+.cal.hit { background: rgba(242,193,78,.17); }
+.cal-key { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+.cal-key i { width: 26px; height: 14px; border-radius: 5px; background: rgba(242,193,78,.3); }
 .cal-head { font-size: 12px; font-weight: 700; color: var(--muted); padding-bottom: 2px; }
 .cal-day { position: relative; display: grid; place-items: center; width: 44px; max-width: 100%; height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; }
 .cal-day span { position: relative; }
@@ -544,7 +566,7 @@ button.setrow { cursor: pointer; }
 .fact b { font-size: 14px; }
 .point-key span { flex: none; font-size: 14px; }
 .point-key b { font-size: 14px; font-weight: 600; color: #cfcfcf; text-align: right; }
-.day-card .crew-drop summary { min-height: 28px; }
+.day-card .crew-drop summary { min-height: 28px; margin: -10px 0; padding: 10px 0; }
 /* people who build their own workouts */
 .hero h1.long { font-size: clamp(30px, 9vw, 36px); line-height: 1; overflow-wrap: anywhere; }
 .hero h1.longer { font-size: clamp(22px, 7.2vw, 28px); line-height: 1.05; overflow-wrap: anywhere; }

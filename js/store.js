@@ -12,7 +12,13 @@ function read(key, fallback) {
 }
 
 function write(key, value) {
-  localStorage.setItem(PREFIX + key, JSON.stringify(value));
+  const put = () => localStorage.setItem(PREFIX + key, JSON.stringify(value));
+  try { put(); } catch {
+    // Out of room. The saved crew page is only a copy, so it goes first; if that isn't enough, js/app.js tells the person.
+    localStorage.removeItem(PREFIX + 'crewFeed');
+    if (key === 'crewFeed') return;
+    try { put(); } catch (e) { window.dispatchEvent(new Event('cc:full')); throw e; }
+  }
 }
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -108,6 +114,9 @@ export const store = {
   // When the last backup file was saved, and when a skipped reminder may come back (ISO dates).
   get lastBackup() { return read('lastBackup', null); },
   set lastBackup(v) { write('lastBackup', v); },
+  // Where "Email my backup" goes.
+  get backupEmail() { return read('backupEmail', ''); },
+  set backupEmail(v) { write('backupEmail', v); },
   get backupSnoozeUntil() { return read('backupSnoozeUntil', null); },
   set backupSnoozeUntil(v) { write('backupSnoozeUntil', v); },
 

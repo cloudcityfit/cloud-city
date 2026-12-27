@@ -108,7 +108,7 @@ export const CARDS = {
 
   split: (ctx) => {
     const p = ctx.program;
-    const paras = [`You chose ${p.daysPerWeek} day${p.daysPerWeek > 1 ? 's' : ''} a week, so you got a ${p.split.toLowerCase()} plan.`];
+    const paras = [`You chose ${p.daysPerWeek} day${p.daysPerWeek > 1 ? 's' : ''} a week, so you got ${/^[aeiou]/i.test(p.split) ? 'an' : 'a'} ${p.split.toLowerCase()} plan.`];
     if (p.daysPerWeek <= 3) paras.push('Full-body days hit every major muscle each session, so each muscle gets trained about twice a week or more, even on a short schedule.');
     else paras.push('Splitting upper and lower (or push, pull and legs) keeps each workout short while still training each muscle about twice a week.');
     paras.push('What matters most for muscle is the total number of hard sets each week. Spreading them over two or more sessions per muscle is an easy way to fit enough in without long workouts, and practicing a lift more often helps strength.');

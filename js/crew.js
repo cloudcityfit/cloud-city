@@ -122,11 +122,14 @@ export function syncCrew() {
   return syncing;
 }
 
+// After the history changed: waits for an update already on its way, which still has the old history.
+export const syncAgain = () => Promise.resolve(syncing).catch(() => {}).then(syncCrew);
+
 // A new name on this phone's crew spot. Saved right away; the crew sees it after the next update that gets through.
 export function renameCrew(name) {
   if (!store.crewMember) return Promise.resolve(null);
   store.crewMember = { ...store.crewMember, name };
-  return Promise.resolve(syncing).catch(() => {}).then(syncCrew); // an update already on its way still has the old name
+  return syncAgain(); // an update already on its way still has the old name
 }
 
 export async function cheer(workout, on) {
