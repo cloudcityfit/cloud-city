@@ -23,6 +23,8 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* No pinch zoom: a page left slightly zoomed in slides left and right under the finger. */
+html { touch-action: pan-x pan-y; }
 html, body { margin: 0; background: var(--bg); color: var(--text); overflow-x: clip; }
 body {
   font: 16px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -558,9 +560,9 @@ button.setrow { cursor: pointer; }
 .me-top > .gym-scene { aspect-ratio: 1; }
 .me-top > .gym-scene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 62% 34% at 14% 8%, rgba(0,0,0,.62), rgba(0,0,0,.36) 55%, transparent); }
 .me-who { position: absolute; top: 18px; left: 20px; right: 20px; pointer-events: none; }
-.me-top h1 { font-size: 52px; line-height: .95; text-transform: uppercase; overflow-wrap: anywhere; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
-.me-top h1.long { font-size: 34px; line-height: 1; }
-.me-top p { max-width: 130px; margin-top: 4px; line-height: 1.3; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+.me-top h1 { font-size: 40px; line-height: .95; text-transform: uppercase; overflow-wrap: anywhere; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.me-top h1.long { font-size: 28px; line-height: 1; }
+.me-top h1.longer { font-size: 21px; line-height: 1.05; }
 .me-top .btn { width: calc(100% - 24px); margin: 12px; }
 .cust-label { display: block; margin-top: 18px; font-weight: 700; }
 .gym-pick { min-width: 0; padding: 6px 6px 10px; font-size: 14px; }

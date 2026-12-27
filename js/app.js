@@ -2678,7 +2678,6 @@ const weekBar = (week) => h('span', { class: 'week-bar', 'aria-hidden': 'true' }
 
 function renderMe() {
   const p = store.profile, week = programWeek(store.program, store.workouts), own = !!store.program.own;
-  const goalName = GOALS.find((g) => g.id === p.goal)?.name;
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onchange: async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     const b = await f.text().then(JSON.parse).catch(() => null);
@@ -2687,7 +2686,7 @@ function renderMe() {
   mount([
     topbar('Me'),
     h('div', { class: 'card me-top' }, gymScene(store.gym),
-      h('div', { class: 'me-who' }, h('h1', { class: p.name.length > 9 ? 'long' : null }, p.name), h('p', {}, goalName)),
+      h('div', { class: 'me-who' }, h('h1', { class: p.name.length > 18 ? 'longer' : p.name.length > 9 ? 'long' : null }, p.name)),
       h('button', { class: 'btn small block', onclick: customize }, '✎ Customize')),
     h('div', { class: 'card setlist' },
       own ? setRow('📋', 'My workouts', plural(store.program.days.length, 'workout'), () => go('#/plan'))
