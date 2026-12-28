@@ -516,7 +516,6 @@ ol.home-steps { margin-top: 0; gap: 12px; line-height: 1.45; }
 .cal-day.today.on::after { content: ''; position: absolute; bottom: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .cal-nav { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text); font-size: 21px; line-height: 1; cursor: pointer; }
 .cal-nav:disabled { opacity: .3; cursor: default; }
-.ex-fix { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-transform: none; padding: 6px 8px; margin-left: 4px; vertical-align: baseline; }
 
 /* Today: the week in clouds, then one big card for the next workout */
 .week { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -4px 2px 12px; }
@@ -600,4 +599,14 @@ button.setrow { cursor: pointer; }
 .past { margin-top: 20px; }
 .past summary { gap: 10px; }
 .past-sub { display: block; margin-top: 2px; font-weight: 400; }
-.keep-sets { display: inline-block; margin-top: 8px; color: var(--accent); }
+/* ✎ Edit on the open exercise: name, sets and reps */
+.edit-ex { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #333; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.edit-sets { margin-top: 8px; }
+.edit-sets .stepper { gap: 18px; font-size: 17px; font-weight: 700; }
+.edit-sets .step-btn { width: 44px; height: 44px; }
+/* the workout timer beside Finish workout */
+.clock { font-variant-numeric: tabular-nums; }
+.finish-bar { display: flex; align-items: center; gap: 14px; }
+.finish-bar .btn { flex: 1; width: auto; }
+.timer { flex: none; min-width: 74px; text-align: center; line-height: 1.1; }
+.timer .clock { display: block; font-family: var(--display); font-size: 28px; font-weight: 800; }

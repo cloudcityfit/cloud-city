@@ -1,13 +1,13 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
-import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, repsText, repsLong, weightLabel, weightNote, EMPTY_BAR, registerCustom, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
+import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, repsText, repsLong, weightLabel, weightNote, EMPTY_BAR, registerCustom, applyNames, nameMatches, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
 import { buildProgram, estimateMinutes, planMinutes, swapOptions, closeSwaps, swapItem, isAvailable, repRange, fixBodyweightReps, MUSCLE_NAMES, dayTitle, standardTitle, titleParts, cleanDayName, ownProgram, ownDay } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
 import { HELPER_URL, callHelper, joinCrew, syncCrew, syncAgain, cheer, leaveCrew, myPoints, missedWeek, pointsFrom, plannedDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
   suggestion, shortTip, lastEntry, history, change, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek, weeksAway, oddNumbers,
-  improvementThisWeek, weekKey, strengthLine, totalLifted, workoutMinutes, minutesTrained,
+  improvementThisWeek, weekKey, strengthLine, totalLifted, workoutMinutes, minutesTrained, gymMinutes,
 } from './engine/progress.js';
 import { PTS, countsAsWorkout, streakRisk } from './engine/points.js';
 import { validBackup, compareBackup, mergeBackup } from './engine/restore.js';
@@ -17,6 +17,7 @@ import { validBackup, compareBackup, mergeBackup } from './engine/restore.js';
 const PHOTO_AI_URL = HELPER_URL;
 
 registerCustom(store.customEx);
+applyNames(store.exNames);
 setTimeout(prepareClouds, 4500); // after the intro, so drawing clouds never stutters it
 
 const app = document.getElementById('app');
@@ -108,7 +109,7 @@ function undoBar(msg, onUndo) {
 
 // Little cloud fireworks from (x, y) on screen: puffs and gold sparks fly out and fade.
 // Only transform and opacity animate, so it stays smooth on phones.
-function cloudBurst(x, y, size = 1) {
+function cloudBurst(x, y, size = 1, pace = 1) { // pace: 0.7 = every puff is over in 70% of the time
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const box = h('div', { class: 'burst', 'aria-hidden': 'true', style: `left:${x}px;top:${y}px` });
   const n = 14;
@@ -123,7 +124,7 @@ function cloudBurst(x, y, size = 1) {
       { transform: 'translate(-50%,-50%) scale(.2) rotate(0deg)', opacity: 1, easing: 'cubic-bezier(.15,.8,.3,1)' },
       { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.8}px), calc(-50% + ${Math.sin(a) * d * 0.8}px)) scale(${s}) rotate(${cloud ? 0 : 90}deg)`, opacity: 1, offset: 0.55, easing: 'ease-in' },
       { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 18}px)) scale(${s * 0.8}) rotate(${cloud ? 0 : 160}deg)`, opacity: 0 },
-    ], { duration: 850 + Math.random() * 250, fill: 'forwards' });
+    ], { duration: (850 + Math.random() * 250) * pace, fill: 'forwards' });
   }
   // A few flexed arms in the mix (left-side ones are mirrored so they flex outward).
   for (let i = 0; i < 4; i++) {
@@ -137,14 +138,14 @@ function cloudBurst(x, y, size = 1) {
       { transform: `translate(-50%,-50%) scale(${0.2 * flip}, .2) rotate(0deg)`, opacity: 1, easing: 'cubic-bezier(.2,1.4,.4,1)' },
       { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.8}px), calc(-50% + ${Math.sin(a) * d * 0.8}px)) scale(${1.15 * Math.sqrt(size) * flip}, ${1.15 * Math.sqrt(size)}) rotate(${tilt}deg)`, opacity: 1, offset: 0.6, easing: 'ease-in' },
       { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 16}px)) scale(${0.9 * Math.sqrt(size) * flip}, ${0.9 * Math.sqrt(size)}) rotate(${tilt}deg)`, opacity: 0 },
-    ], { duration: 950 + Math.random() * 200, fill: 'forwards' });
+    ], { duration: (950 + Math.random() * 200) * pace, fill: 'forwards' });
   }
   const ring = h('i', { class: 'pop' });
   box.prepend(ring);
-  ring.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0.9 }, { transform: `translate(-50%,-50%) scale(${2.4 * size})`, opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' });
+  ring.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0.9 }, { transform: `translate(-50%,-50%) scale(${2.4 * size})`, opacity: 0 }], { duration: 500 * pace, easing: 'ease-out', fill: 'forwards' });
   document.body.append(box);
   navigator.vibrate?.(15);
-  setTimeout(() => box.remove(), 1300);
+  setTimeout(() => box.remove(), 1300 * pace);
 }
 
 // Every exercise done: the lightning bolt strikes down the screen with a flash. Two flashes only, so it's safe for sensitive eyes.
@@ -158,14 +159,15 @@ function lightning() {
 }
 
 // The big finish: a fireworks show of cloud bursts all over the screen, ending with one huge one.
+// The finish video is already a party, so it's all over in about a second and a half (Rico: half as long as before).
 function celebrate() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const W = innerWidth, H = innerHeight;
-  const shots = 8;
+  const shots = 6, gap = 115, pace = 0.7;
   for (let i = 0; i < shots; i++) {
-    setTimeout(() => cloudBurst(W * (0.15 + Math.random() * 0.7), H * (0.12 + Math.random() * 0.5), 1.2 + Math.random() * 0.7), i * 230 + Math.random() * 90);
+    setTimeout(() => cloudBurst(W * (0.15 + Math.random() * 0.7), H * (0.12 + Math.random() * 0.5), 1.2 + Math.random() * 0.7, pace), i * gap + Math.random() * 45);
   }
-  setTimeout(() => cloudBurst(W / 2, H * 0.3, 2.4), shots * 230 + 150);
+  setTimeout(() => cloudBurst(W / 2, H * 0.3, 2.4, pace), shots * gap + 75);
 }
 
 // Finish-workout video: one short cloud man clip, picked at random, plays full screen.
@@ -254,7 +256,7 @@ function shrinkImage(img, max, quality) {
 async function identifyPhoto(dataUrl) {
   const body = await callHelper({
     image: dataUrl.split(',')[1],
-    catalog: EXERCISES.filter((e) => !e.custom).map((e) => ({ id: e.id, name: e.name })),
+    catalog: EXERCISES.filter((e) => !e.custom).map((e) => ({ id: e.id, name: e.std || e.name })),
     groups: CUSTOM_GROUPS.map((g) => ({ id: g.id, name: g.name })),
     loads: CUSTOM_LOADS.map((l) => ({ id: l.id, name: l.name })),
   });
@@ -380,9 +382,11 @@ function newItem(exId, goal) {
 // Exercise picker, grouped by muscle. Only exercises the user's equipment and avoid list allow.
 function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onPick }) {
   const profile = store.profile, skip = new Set(exclude);
-  const groups = {};
+  const groups = {}, more = []; // more: things that need equipment they haven't ticked
+  const missing = (ex) => ex.needs.filter((n) => !profile.equipment.includes(n));
   for (const ex of EXERCISES) {
-    if (skip.has(ex.id) || ex.hidden || !isAvailable(ex, profile)) continue;
+    if (skip.has(ex.id) || ex.hidden) continue;
+    if (!isAvailable(ex, profile)) { if (isAvailable(ex, { ...profile, equipment: ex.needs })) more.push(ex); continue; }
     const m = mainMuscle(ex.id);
     (groups[m] = groups[m] || []).push(ex);
   }
@@ -396,15 +400,24 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
     if (recent.length >= 5) break;
   }
   const opt = (ex) => h('button', { class: 'opt', onclick: () => { close(); onPick(ex.id); } }, ex.name);
+  // Picking one of these ticks its equipment too, so it stays on the list.
+  const optMore = (ex) => h('button', { class: 'opt', onclick: () => {
+    store.profile = { ...profile, equipment: [...profile.equipment, ...missing(ex)] };
+    close(); onPick(ex.id);
+  } }, ex.name, h('div', { class: 'small muted' }, `Adds ${missing(ex).map((n) => EQUIPMENT.find((e) => e.id === n).name).join(' and ')} to your equipment`));
+  let showMore = false;
   const list = h('div');
   const draw = (q = '') => {
-    const needle = q.trim().toLowerCase();
+    const needle = /[a-z0-9]/i.test(q) ? q.trim().toLowerCase() : '';
     const parts = Object.keys(MUSCLE_NAMES).filter((m) => groups[m]).map((m) => {
-      const exs = groups[m].filter((ex) => !needle || ex.name.toLowerCase().includes(needle) || MUSCLE_NAMES[m].includes(needle));
+      const exs = groups[m].filter((ex) => !needle || nameMatches(ex, needle) || MUSCLE_NAMES[m].includes(needle));
       return exs.length ? [h('div', { class: 'pick-group' }, MUSCLE_NAMES[m][0].toUpperCase() + MUSCLE_NAMES[m].slice(1)),
         exs.map(opt)] : null;
     }).filter(Boolean);
     if (!needle && recent.length) parts.unshift([h('div', { class: 'pick-group' }, 'Used lately'), recent.map(opt)]);
+    const others = more.filter((ex) => (needle ? nameMatches(ex, needle) || (MUSCLE_NAMES[mainMuscle(ex.id)] || '').includes(needle) : showMore));
+    if (others.length) parts.push([h('div', { class: 'pick-group' }, 'Not in your equipment yet'), h('p', { class: 'small muted' }, 'Does your gym have it? Tap to add it.'), others.map(optMore)]);
+    else if (!needle && more.length) parts.push([h('button', { class: 'btn block', style: 'margin-top:18px', onclick: () => { showMore = true; draw(); } }, `Show ${more.length} more your gym may have`)]);
     list.replaceChildren(...(parts.length ? parts.flat(Infinity) : [h('p', { class: 'muted small', style: 'margin-top:12px' }, 'No match. Try another word.')]));
   };
   const search = h('input', { class: 'field', type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', oninput: (e) => draw(e.target.value) });
@@ -412,7 +425,7 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
   const mine = h('button', { class: 'btn block dashed', style: 'margin-top:12px', onclick: () => { close(); createExercise({ onDone: onPick }); } },
     '📷 Add a machine from your gym');
   const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, title), top, mine, h('div', { style: 'margin-top:12px' }, search), list,
-    h('p', { class: 'tiny muted', style: 'margin-top:14px' }, 'Only exercises your equipment allows. Add more under Me → My equipment.'));
+    h('p', { class: 'tiny muted', style: 'margin-top:14px' }, 'The list follows your equipment. Change it under Me → My equipment.'));
   return close;
 }
 
@@ -430,11 +443,45 @@ function changeSets(it, n) {
   return true;
 }
 
-// Sets changed during a workout count for today only. This one tap puts the new number in the plan too.
-function keepSets(it) {
-  const p = store.program, planned = it.setsChanged && p.days[store.draft.dayIdx]?.items.find((x) => x.exId === it.exId);
-  if (!planned || planned.sets === it.sets) return null;
-  return h('button', { class: 'linkbtn small keep-sets', onclick: () => { planned.sets = it.sets; store.program = p; toast(`${EX[it.exId].name}: ${plural(it.sets, 'set')} from now on`); renderWorkout(); } }, `Keep ${plural(it.sets, 'set')} from now on`);
+// Gives an exercise another name, everywhere in the app. An empty name brings the original back.
+function renameExercise(ex, name) {
+  if (ex.custom) {
+    const c = store.customEx.find((x) => x.id === ex.id);
+    if (c && name) { store.saveCustomEx({ ...c, name }); registerCustom([{ ...c, name }]); }
+    return;
+  }
+  store.setExName(ex.id, name && name !== ex.std ? name : '');
+  applyNames(store.exNames);
+}
+
+// The ✎ Edit button on an exercise during a workout: its name, sets and reps. Nothing changes until Save.
+function editExercise(it, dayIdx, done) {
+  const ex = EX[it.exId], d = { exId: it.exId, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh };
+  const planned = (p) => p.days[dayIdx]?.items.find((x) => x.exId === it.exId);
+  const [sw, keep] = keepSwitch(false);
+  const name = h('input', { class: 'field', maxlength: 40, value: ex.name, autocomplete: 'off', 'aria-label': 'Exercise name' });
+  const sets = h('div', { class: 'edit-sets' }), reps = h('div', { class: 'chips', style: 'margin-top:8px' });
+  const draw = () => { sets.replaceChildren(setStepper(d, (n) => { d.sets = n; draw(); })); reps.replaceChildren(...repChips(d, draw)); };
+  draw();
+  const typed = () => JSON.stringify([name.value.trim(), d.sets, d.repLow, d.repHigh]), start = typed();
+  const save = () => {
+    const n = name.value.trim();
+    if (ex.custom && !n) { toast('Give it a name'); name.focus(); return; }
+    if (d.sets !== it.sets && !changeSets(it, d.sets)) return;
+    it.repLow = d.repLow; it.repHigh = d.repHigh;
+    if (n !== ex.name) renameExercise(ex, n);
+    const p = store.program, plan = keep() && planned(p);
+    if (plan) { Object.assign(plan, { sets: d.sets, repLow: d.repLow, repHigh: d.repHigh }); store.program = p; }
+    close(); done();
+  };
+  const close = openSheet({ closeLabel: 'Cancel', dirty: () => typed() !== start }, h('h2', {}, 'Edit exercise'),
+    h('label', { class: 'cx-label' }, 'Name', name),
+    ex.std && ex.name !== ex.std ? h('button', { class: 'linkbtn small', onclick: () => { name.value = ex.std; } }, `Use the original name: ${ex.std}`) : null,
+    h('div', { class: 'cx-label' }, 'Sets'), sets,
+    h('div', { class: 'cx-label' }, `Reps per set${ex.each ? `, each ${ex.each}` : ''}`), reps,
+    planned(store.program) ? [h('div', { class: 'cx-label', style: 'margin-bottom:8px' }, 'Use these sets and reps'), sw] : null,
+    h('button', { class: 'btn primary block', style: 'margin-top:18px', onclick: save }, 'Save'),
+    ex.custom && !ex.hidden ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); editCustom(ex.id, done); } }, 'Change its photo or muscle, or remove it') : null);
 }
 
 // Drag-to-reorder list. Mutates items in place; onRemove(i) shows a ✕ on each row; sets adds the − 3 sets + control.
@@ -481,10 +528,12 @@ function reorderList(items, { onRemove, onChange, sets = false, reps = false } =
 }
 
 const REP_RANGES = [[3, 6], [5, 8], [6, 10], [8, 12], [10, 15], [12, 15], [15, 20]];
+// The rep ranges to pick from. Changes it right away, then calls onPick.
+const repChips = (it, onPick) => (REP_RANGES.some(([lo, hi]) => lo === it.repLow && hi === it.repHigh) ? REP_RANGES : [[it.repLow, it.repHigh], ...REP_RANGES]).map(([lo, hi]) => h('button', { class: 'chip', 'aria-pressed': String(it.repLow === lo && it.repHigh === hi),
+  onclick: () => { it.repLow = lo; it.repHigh = hi; onPick(); } }, `${lo}–${hi}`));
 function pickReps(it, onPick) {
   const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Reps per set'), h('p', { class: 'small muted', style: 'margin-top:6px' }, `${EX[it.exId].name}. When every set hits the top number, the app tells you to go up.`),
-    h('div', { class: 'chips', style: 'margin-top:16px' }, (REP_RANGES.some(([lo, hi]) => lo === it.repLow && hi === it.repHigh) ? REP_RANGES : [[it.repLow, it.repHigh], ...REP_RANGES]).map(([lo, hi]) => h('button', { class: 'chip', 'aria-pressed': String(it.repLow === lo && it.repHigh === hi),
-      onclick: () => { it.repLow = lo; it.repHigh = hi; close(); onPick(); } }, `${lo}–${hi}`))));
+    h('div', { class: 'chips', style: 'margin-top:16px' }, repChips(it, () => { close(); onPick(); })));
 }
 
 // Put the plan's matching exercises (same exId) into the order of `ordered`; others keep their place.
@@ -1323,7 +1372,7 @@ function renderToday() {
     askMissed ? missedCard(missed) : null,
     warn ? streakCard(risk, pts) : null,
     own && !draft ? ownToday(program, done, wk.thisWeek >= wk.planned, risk, away) : done ? doneHero(title, day, wk.thisWeek >= wk.planned, risk, () => startWorkout(nextIdx)) : h('div', { class: 'card hero' }, h('img', { src: todayMascot(risk), alt: '' }),
-      h('div', { class: 'small muted' }, draft ? 'In progress' : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : 'Next up'),
+      h('div', { class: 'small muted' }, draft ? ['In progress', sameDay(draft.startedAt, new Date()) ? [' · ', clock(draft.startedAt)] : null] : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : 'Next up'),
       heroTitle(titleParts(title)[0]),
       h('p', { class: 'small hero-sub' }, titleParts(title)[1] ? [titleParts(title)[1], h('br')] : null, `${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min · ${plural((draft ? draft.items : day.items).length, 'exercise')}`),
       !draft && away >= 3 ? h('p', { class: 'small hero-note' }, 'Welcome back! Your weights start a little lighter.') : null,
@@ -1381,6 +1430,14 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const longDay = (d) => fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' }); // "Sunday, Dec 20"
 
+// The workout timer: runs from Start workout to Finish workout, also while the phone is locked (it only compares clock times).
+const clockText = (startedAt) => {
+  const s = Math.max(0, Math.floor((Date.now() - new Date(startedAt)) / 1000)), two = (n) => String(n).padStart(2, '0'), hr = Math.floor(s / 3600);
+  return (hr ? `${hr}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)) + ':' + two(s % 60);
+};
+const clock = (startedAt) => h('span', { class: 'clock', role: 'timer', 'aria-label': 'Workout time', 'data-from': startedAt }, clockText(startedAt));
+setInterval(() => document.querySelectorAll('.clock').forEach((el) => { el.textContent = clockText(el.dataset.from); }), 1000);
+
 function startWorkout(dayIdx) {
   removeMode = false;
   const day = store.program.days[dayIdx];
@@ -1436,6 +1493,7 @@ function entriesFrom(items) {
   return { entries, missing, halfDone: half < 0 ? null : half };
 }
 
+const ASK_IDLE_MS = 20 * 60000; // this long after the last set, Finish asks when they really stopped
 let boltAt = 0; // how full the lightning bolt was last time it was drawn, so it can charge up from there
 let removeMode = false; // "Remove exercise" tapped: the next exercise tapped is the one to remove
 function renderWorkout() {
@@ -1489,7 +1547,7 @@ function renderWorkout() {
     if (noReps(it)) return askReps(document.getElementById('ex-' + idx), it.exId);
     const r = document.querySelector(`#ex-${idx} .done-btn`)?.getBoundingClientRect();
     if (r) cloudBurst(r.left + r.width / 2, r.top + r.height / 2);
-    it.collapsed = true; it.open = false;
+    it.collapsed = true; it.open = false; draft.lastAt = new Date().toISOString();
     // Finished ones drop to the bottom, and the next one opens.
     let next = draft.items.findIndex((x, i) => i > idx && !x.collapsed);
     if (next < 0) next = draft.items.findIndex((x) => !x.collapsed);
@@ -1518,8 +1576,9 @@ function renderWorkout() {
     const notes = notesBlock(ex);
     el.append(...[
       h('div', { class: 'row between' }, ex.photo ? h('button', { class: 'ex-thumb', 'aria-label': `Photo of ${ex.name}`, onclick: () => showPhoto(ex) }, h('img', { src: ex.photo, alt: '' })) : null,
-        h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name, ex.custom && !ex.hidden ? h('button', { class: 'linkbtn small ex-fix', 'aria-label': `Edit ${ex.name}`, onclick: () => editCustom(ex.id, () => renderWorkout()) }, '✎ Edit') : null),
-        h('div', { class: 'ex-target row' }, setStepper(it, (n) => { if (changeSets(it, n)) { it.setsChanged = true; touch(); renderWorkout(); } }), h('span', {}, `of ${repsLong(it)}`)), keepSets(it)),
+        h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
+        h('div', { class: 'ex-target' }, h('span', {}, `${plural(it.sets, 'set')} of ${repsLong(it)}`),
+          h('button', { class: 'edit-ex', 'aria-label': `Edit ${ex.name}: name, sets and reps`, onclick: () => editExercise(it, draft.dayIdx, () => { save(); renderWorkout(); }) }, '✎ Edit'))),
         whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it, tip: sug.text, last: last ? lastLine(last, ex) : null }))),
       h('div', { class: 'goal' + goalCls }, h('span', { 'aria-hidden': 'true' }, '🎯'), h('span', {}, shortTip(it, sug, workouts))),
       sug.to ? h('button', { class: 'btn small switch-to', onclick: () => switchTo(idx, sug.to) }, `🔁 Switch to ${EX[sug.to].name}`) : null,
@@ -1657,14 +1716,24 @@ function renderWorkout() {
         h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); saveFinished(entries, new Date()); } }, `Today, ${longDay(new Date())}`));
       return;
     }
-    saveFinished(entries, new Date());
+    // The timer kept running long after the last set: ask, so a forgotten Finish doesn't count as gym time.
+    const lastAt = draft.lastAt, idle = lastAt ? Date.now() - new Date(lastAt) : 0;
+    if (idle > ASK_IDLE_MS) {
+      const now = new Date(), time = (d) => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const pick = (cls, label, end) => h('button', { class: `btn block${cls}`, style: 'margin-top:12px', onclick: () => { close(); saveFinished(entries, new Date(), end); } }, `${label} · ${timeText(gymMinutes(draft.startedAt, end))}`);
+      const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'When did you stop?'),
+        h('p', { class: 'small muted', style: 'margin-top:6px' }, `Your last set was at ${time(lastAt)}, but the timer is still running.`),
+        pick(' primary', `At ${time(lastAt)}`, lastAt), pick('', 'Just now', now));
+      return;
+    }
+    saveFinished(entries, new Date(), new Date());
   };
 
-  const saveFinished = (entries, when) => {
+  const saveFinished = (entries, when, end = null) => { // end: when they stopped, for the workout time
     if (!store.draft) return; // a second quick tap: it's already saved
     const date = when.toISOString();
     const workout = { id: uid(), date, startedAt: draft.startedAt, dayIdx: draft.dayIdx, dayName: dayTitle(program.days, draft.dayIdx), entries };
-    const minutes = minutesTrained(draft.startedAt, draft.lastAt);
+    const minutes = end ? gymMinutes(draft.startedAt, end) : minutesTrained(draft.startedAt, draft.lastAt);
     if (minutes) workout.minutes = minutes;
     store.addWorkout(workout);
     store.nextDay = program.own ? 0 : (draft.dayIdx + 1) % program.days.length;
@@ -1694,7 +1763,8 @@ function renderWorkout() {
       h('button', { class: 'btn dashed grow', onclick: () => { removeMode = false; openAdd(); } }, '+ Add exercise'),
       draft.items.length ? h('button', { class: 'btn dashed danger grow' + (removeMode ? ' on' : ''), 'aria-pressed': String(removeMode),
         onclick: () => { removeMode = !removeMode; renderWorkout(); } }, removeMode ? 'Done' : '− Remove exercise') : null),
-    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => finish() }, 'Finish workout'))),
+    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner finish-bar' }, sameDay(draft.startedAt, new Date()) ? h('div', { class: 'timer' }, clock(draft.startedAt), h('span', { class: 'tiny muted' }, 'time')) : null,
+      h('button', { class: 'btn primary block', onclick: () => finish() }, 'Finish workout'))),
   ]);
 }
 
@@ -1877,6 +1947,7 @@ function renderProgress() {
     shown.length < lifts.length ? h('button', { class: 'btn block', style: 'margin-top:12px', onclick: () => { liftsAll = true; renderProgress(); } }, `Show all ${lifts.length} lifts`) : null,
 
     workouts.length ? [h('div', { class: 'section-title' }, 'Calendar'), calendar(workouts)] : null,
+    gymTime(workouts),
     h('div', { class: 'card past' }, drop('past', [h('span', { class: 'sci-pic', 'aria-hidden': 'true' }, '⏳'), h('span', { class: 'grow' }, 'Your past workouts',
       h('span', { class: 'small muted past-sub' }, workouts.length ? `${plural(workouts.length, 'workout')} · last one ${fmtDate(workouts.at(-1).date)}` : 'None yet'))],
       workouts.length ? pastList(workouts) : null,
@@ -1884,7 +1955,21 @@ function renderProgress() {
   ], { tabs: 'progress' });
 }
 
-const timeText = (m) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
+const timeText = (m) => (m < 60 ? plural(m, 'minute') : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
+
+// Time at the gym: this week, a usual workout, and every day they trained with its time. Two workouts in one day are added up.
+let timeShown = 10;
+function gymTime(workouts) {
+  const timed = workouts.filter((w) => workoutMinutes(w));
+  if (!timed.length) return null;
+  const sum = (l) => l.reduce((n, w) => n + workoutMinutes(w), 0), week = sum(timed.filter((w) => weekKey(w.date) === weekKey(new Date())));
+  const days = [];
+  for (const w of [...timed].sort((a, b) => b.date.localeCompare(a.date))) (days.at(-1) && sameDay(days.at(-1)[0].date, w.date) ? days.at(-1) : days[days.push([]) - 1]).push(w);
+  return h('div', { class: 'card past' }, drop('time', [h('span', { class: 'sci-pic', 'aria-hidden': 'true' }, '⏱️'), h('span', { class: 'grow' }, 'Time at the gym',
+    h('span', { class: 'small muted past-sub' }, `${week ? `${timeText(week)} this week` : 'None yet this week'} · usually ${timeText(Math.round(sum(timed) / timed.length))}`))],
+    h('div', { style: 'margin-top:10px' }, days.slice(0, timeShown).map((l) => h('div', { class: 'histrow' }, h('span', {}, fmtDate(l[0].date)), h('b', {}, timeText(sum(l)))))),
+    days.length > timeShown ? h('button', { class: 'btn small block', style: 'margin-top:12px', onclick: () => { timeShown += 20; renderProgress(); } }, 'Show more') : null));
+}
 
 // Workout history one month at a time: a gold cloud on every day you trained, and that month's workouts listed under it.
 let calMonth = null; // the month on screen as [year, month]; null = this month
@@ -2662,7 +2747,7 @@ function restoreSheet(file) {
       const before = store.customEx;
       try { store.replaceAll(mergeBackup(phone, file, keep)); }
       catch { close(); toast("Couldn't restore it. This phone may be out of space."); return; }
-      registerCustom([...before.map((x) => ({ ...x, hidden: true })), ...store.customEx]); setupState = null;
+      registerCustom([...before.map((x) => ({ ...x, hidden: true })), ...store.customEx]); applyNames(store.exNames); setupState = null;
       close(); toast('Backup restored'); render(); crewRefresh(true);
     } }, 'Restore'));
 }
@@ -2736,7 +2821,7 @@ function renderMe() {
         [h('button', { class: 'btn small block', onclick: () => fileInput.click() }, 'Restore backup'), fileInput]),
       drop('data', 'Where your data is', h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud Crew only gets short summaries of your workouts, never your weights. Your full history only leaves this phone in a backup you email or save.')))),
     h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
-      if (confirm('Erase everything on this phone and start over?') && confirm('Really erase all workouts and history? This cannot be undone.')) { store.resetAll(); setupState = null; go('#/setup'); }
+      if (confirm('Erase everything on this phone and start over?') && confirm('Really erase all workouts and history? This cannot be undone.')) { store.resetAll(); applyNames(); setupState = null; go('#/setup'); }
     } }, 'Erase everything and start over')),
     h('p', { class: 'center tiny muted', style: 'margin-top:8px' }, 'Cloud City v1.0 · made for the crew'),
   ], { tabs: 'me' });

@@ -322,5 +322,5 @@ export function weeklySets(program) {
 
 export const MUSCLE_NAMES = {
   quads: 'front thighs', hamstrings: 'back thighs', glutes: 'glutes', chest: 'chest', back: 'back', lowerBack: 'lower back',
-  shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', calves: 'calves', abs: 'abs', neck: 'neck',
+  shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', calves: 'calves', abs: 'abs', neck: 'neck', adductors: 'inner thighs',
 };

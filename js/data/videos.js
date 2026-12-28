@@ -1,5 +1,16 @@
 // Hand-checked short how-to videos (exercise id -> YouTube URL). Missing ids fall back to a YouTube search.
 export const VIDEOS = {
+  pendulumSquat: 'https://www.youtube.com/shorts/2vjAEIjhao8', // How to Perform the Pendulum Squat — Austin Current
+  beltSquat: 'https://www.youtube.com/shorts/mIIH4k99J2I', // How to properly use the Belt Squat machine! — Harbor Fit
+  machineHipThrust: 'https://www.youtube.com/shorts/sxOrVuCvWq4', // The PERFECT Machine Hip Thrust — Andrew Kwong (DeltaBolic)
+  machineAdduction: 'https://www.youtube.com/shorts/ktLkqP1upq0', // How to do Hip Adductors Correctly — TylerPath
+  machineIncline: 'https://www.youtube.com/shorts/WxrKIPbeQP8', // How to PROPERLY Use The Incline Chest Press Machine — Gerardi Performance
+  highRow: 'https://www.youtube.com/shorts/zit_EFtojoE', // How to Properly Use The Isolateral High Row Machine — Gerardi Performance
+  machineTBarRow: 'https://www.youtube.com/shorts/-avLxYko1k0', // How to do Chest Supported T-Bar Row Correctly — TylerPath
+  machineDip: 'https://www.youtube.com/shorts/TYLbvac-6Zw', // Proper form for seated Dips — Edmond Gyekye
+  machineTriceps: 'https://www.youtube.com/shorts/1AFJTda1btg', // The PERFECT Machine Triceps Extension — Andrew Kwong (DeltaBolic)
+  assistedDip: 'https://www.youtube.com/shorts/Gf35oXkB0XQ', // How to Use The Assisted Dip Machine Properly — Colossus Fitness
+  machineCrunch: 'https://www.youtube.com/shorts/mnRhbUB3Fjs', // AB CRUNCH MACHINE — KevTheTrainer
   backSquat: 'https://www.youtube.com/shorts/iZTxa8NJH2g', // The PERFECT Squat (5 Steps) — Jeremy Ethier
   smithSquat: 'https://www.youtube.com/shorts/jPrzu4kp47o', // How to Perform the Smith Machine Squat — Andrew Kwong (DeltaBolic)
   hackSquat: 'https://www.youtube.com/shorts/fl4PtdimZSk', // HACK SQUAT MACHINE TUTORIAL — KevTheTrainer

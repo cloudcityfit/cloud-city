@@ -121,7 +121,7 @@ export function suggestion(item, workouts, profile = {}, now = new Date(), today
   }
 
   if (ex.assist) {
-    if (allTop && !w) return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set with no help. You're ready for real pull-ups.`, to: harderVersion(ex.id, profile, today) };
+    if (allTop && !w) return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set with no help. You're ready for real ${ex.id === 'assistedDip' ? 'dips' : 'pull-ups'}.`, to: harderVersion(ex.id, profile, today) };
     if (allTop) {
       const less = Math.max(0, w - 10);
       return { weight: less, kind: 'up', text: `Ready for harder: try ${less ? `${fmtW(less)} lb of help` : 'it with no help (type 0)'}. Less help means you lift more yourself.` };
@@ -179,7 +179,7 @@ export function shortTip(item, sug, workouts) {
       return `Pick a weight that makes ${range} reps hard`;
     case 'back': return `Welcome back. ${to && to !== w ? `Start at ${lb(to)}` : w ? `Keep ${lb(w)}, take it easy` : 'Take it easy today'}`;
     case 'bw-up':
-      if (ex.assist) return 'Ready for real pull-ups';
+      if (ex.assist) return `Ready for real ${ex.id === 'assistedDip' ? 'dips' : 'pull-ups'}`;
       if (ex.load === 'band') return 'Ready for a stronger band';
       if (ex.pack && !w) return 'Put more in the backpack';
       return sug.to ? 'Ready for a harder version' : 'Ready to add some weight';
@@ -354,5 +354,7 @@ export function minutesTrained(startedAt, lastAt, now = new Date()) {
   const m = Math.round((end - new Date(startedAt)) / 60000);
   return m >= 5 && m <= 240 ? m : null;
 }
+// From Start workout to when they stopped, at least 1 minute.
+export const gymMinutes = (startedAt, end) => Math.max(1, Math.round((new Date(end) - new Date(startedAt)) / 60000));
 // Workouts saved before Dec 22, 2026 only know when they started and when they were saved.
 export const workoutMinutes = (w) => w.minutes || (w.startedAt ? minutesTrained(w.startedAt, null, new Date(w.date)) : null);

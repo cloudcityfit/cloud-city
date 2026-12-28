@@ -75,6 +75,14 @@ export const store = {
     write('notes', all);
   },
 
+  // New names for the library's exercises: { exercise id: name }.
+  get exNames() { return read('exNames', {}); },
+  setExName(exId, name) {
+    const all = this.exNames;
+    if (name) all[exId] = name; else delete all[exId];
+    write('exNames', all);
+  },
+
   // Exercises the person added (a machine at their gym). Photos are small JPEGs kept inline.
   get customEx() { return read('customEx', []); },
   saveCustomEx(c) {
