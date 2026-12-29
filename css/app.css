@@ -619,7 +619,10 @@ button.setrow { cursor: pointer; }
 .edit-sets .step-btn { width: 44px; height: 44px; }
 /* the workout timer beside Finish workout */
 .clock { font-variant-numeric: tabular-nums; }
-.finish-bar { display: flex; align-items: center; gap: 14px; }
-.finish-bar .btn { flex: 1; width: auto; }
+.finish-bar { display: flex; align-items: center; gap: 10px; }
+.finish-bar .btn { flex: 1; width: auto; white-space: nowrap; }
+.finish-bar .cancel-btn { flex: none; padding-inline: 16px; }
+@media (max-width: 420px) { .finish-bar .btn.primary span { display: none; } }
+@media (max-width: 340px) { .finish-bar .timer { min-width: 60px; } .finish-bar .cancel-btn { padding-inline: 12px; } }
 .timer { flex: none; min-width: 74px; text-align: center; line-height: 1.1; }
 .timer .clock { display: block; font-family: var(--display); font-size: 28px; font-weight: 800; }

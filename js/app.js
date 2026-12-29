@@ -1444,7 +1444,8 @@ function renderToday() {
       h('p', { class: 'small hero-sub' }, titleParts(title)[1] ? [titleParts(title)[1], h('br')] : null, `${draft && draft.dayIdx == null ? '' : `${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min · `}${plural((draft ? draft.items : day.items).length, 'exercise')}`),
       !draft && away >= 3 ? h('p', { class: 'small hero-note' }, 'Welcome back! Your weights start a little lighter.') : null,
       draft && !sameDay(draft.startedAt, new Date()) ? h('p', { class: 'small hero-note' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
-      h('button', { class: 'btn primary block', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout')),
+      h('button', { class: 'btn primary block', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
+      draft ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: cancelWorkout }, 'Cancel workout') : null),
     own && !draft ? null : h('ul', { class: 'exlist today-list' }, (draft ? draft.items : day.items).map((it, i) => exRow(it, draft ? {} : { dayIdx: nextIdx, idx: i }))),
     h('div', { class: 'row today-links' },
       own && !program.days.length ? null : h('button', { class: 'btn small grow', onclick: () => go('#/plan') }, own ? 'Edit my workouts' : `My plan · ${week > 8 ? 'finished' : `week ${week} of 8`}`)),
@@ -1510,6 +1511,17 @@ function startWorkout(dayIdx) {
   store.draft = { dayIdx, startedAt: new Date().toISOString(), items: dayIdx == null ? [] : store.program.days[dayIdx].items.map(logItem) };
   cloudRush(() => go('#/workout'));
 }
+// Started by accident, or not today after all: one clear way out, from the workout, Today and "+ Add a workout". Always asks first.
+function cancelWorkout() {
+  const typed = store.draft?.items.filter((it) => it.reps.some((r) => r !== '')).length;
+  const close = openSheet({ closeLabel: null }, h('h2', {}, 'Cancel this workout?'),
+    h('p', { style: 'margin-top:10px' }, typed ? `The numbers you typed for ${plural(typed, 'exercise')} will be deleted. You can't get them back.` : 'Nothing gets saved or counted. You can start it again anytime.'),
+    h('button', { class: 'btn danger block', style: 'margin-top:20px', onclick: () => {
+      close(); removeMode = false; store.draft = null; go('#/today');
+      toast('Workout canceled. Nothing was saved.');
+    } }, 'Yes, cancel it'),
+    h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => close() }, 'Keep going'));
+}
 const BLANK = 'My workout'; // what a blank workout is called until someone names it
 const draftTitle = (d) => (d.dayIdx == null ? d.name || BLANK : dayTitle(store.program.days, d.dayIdx));
 
@@ -1533,14 +1545,15 @@ function addWorkoutSheet() {
       h('div', { class: 'cx-label', style: 'margin-bottom:8px' }, 'When?'),
       h('div', { class: 'chips' }, chip('today', 'Today'), chip('yesterday', 'Yesterday'), chip('other', 'Another day')),
       when === 'other' ? h('input', { class: 'field', type: 'date', style: 'margin-top:10px', 'aria-label': 'What day was it?', max: ago(0), value: date, onchange: (e) => { date = e.target.value; } }) : null,
-      live && draft ? [h('p', { class: 'small', style: 'margin-top:16px' }, `You're in the middle of ${draftTitle(draft)}. Finish it before you start another one.`), h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => go('#/workout') }, 'Resume workout')]
+      live && draft ? [h('p', { class: 'small', style: 'margin-top:16px' }, `You're in the middle of ${draftTitle(draft)}. Finish or cancel it before you start another one.`), h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => go('#/workout') }, 'Resume workout'),
+        h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); cancelWorkout(); } }, 'Cancel that workout')]
         : [h('div', { class: 'cx-label' }, live ? 'What are you doing?' : 'What did you do?'),
           opt(null, 'Blank workout', 'Start empty and add your own exercises'),
           days.map((d, i) => (d.items.length ? opt(i, dayTitle(days, i), d.items.map((it) => EX[it.exId].name).join(', ')) : null))],
       when === 'today' ? h('div', { class: 'center', style: 'margin-top:14px' }, h('button', { class: 'linkbtn', onclick: () => { typeIn = !typeIn; draw(); } }, typeIn ? 'Start it now with the timer instead' : 'Already did it today? Type it in instead')) : null));
   };
   draw();
-  openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Add a workout'), body);
+  const close = openSheet({ closeLabel: 'Close' }, h('h2', {}, 'Add a workout'), body);
 }
 
 // "Change this week" on Today: fewer workouts, for this week only. The streak rules are in goalFor and weekPoints (js/engine/points.js).
@@ -1777,7 +1790,7 @@ function renderWorkout() {
     const close = openSheet({ closeLabel: 'Close' }, h('h2', {}, 'Workout options'),
       h('button', { class: 'opt', onclick: () => { close(); if (blank) renameBlank(draft, renderWorkout); else renameDay(draft.dayIdx, renderWorkout); } }, '✎ Rename this workout'),
       draft.items.length > 1 ? h('button', { class: 'opt', onclick: () => { close(); openReorder(); } }, '↕ Change the order') : null,
-      h('button', { class: 'opt danger', onclick: () => { if (confirm('Discard this workout? Nothing will be saved.')) { store.draft = null; go('#/today'); } } }, 'Discard this workout'));
+      h('button', { class: 'opt danger', onclick: () => { close(); cancelWorkout(); } }, 'Cancel this workout'));
   };
 
   const openReorder = () => {
@@ -1795,6 +1808,14 @@ function renderWorkout() {
         } }, 'Done')));
   };
 
+  // Finish with nothing typed in: there is nothing to save, so say what they can do.
+  const nothingYet = () => {
+    const close = openSheet({ closeLabel: null }, h('h2', {}, 'Nothing typed in yet'),
+      h('p', { style: 'margin-top:10px' }, 'Type what you did first, then finish. Started it by accident? Cancel it and nothing is saved.'),
+      h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => close() }, 'Keep going'),
+      h('button', { class: 'btn danger block', style: 'margin-top:10px', onclick: () => { close(); cancelWorkout(); } }, 'Cancel workout'));
+  };
+
   // ok: the questions already answered: left (exercises not done yet), odd (numbers that look like a typo).
   const finish = (ok = {}) => {
     const { entries, missing, halfDone } = entriesFrom(draft.items);
@@ -1809,10 +1830,7 @@ function renderWorkout() {
       if (halfDone !== openIdx) openItem(halfDone);
       return askReps(document.getElementById('ex-' + halfDone), draft.items[halfDone].exId);
     }
-    if (!entries.length) {
-      if (confirm('Nothing logged yet. Throw this workout away?')) { store.draft = null; go('#/today'); }
-      return;
-    }
+    if (!entries.length) return nothingYet();
     // Finishing can't be undone, so ask when some haven't been touched. Ones folded away with Done were skipped on purpose.
     const left = draft.items.filter((it) => !it.collapsed && !it.reps.some((r) => r !== ''));
     if (left.length && !ok.left) {
@@ -1885,7 +1903,8 @@ function renderWorkout() {
       draft.items.length ? h('button', { class: 'btn dashed danger grow' + (removeMode ? ' on' : ''), 'aria-pressed': String(removeMode),
         onclick: () => { removeMode = !removeMode; renderWorkout(); } }, removeMode ? 'Done' : '− Remove exercise') : null),
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner finish-bar' }, sameDay(draft.startedAt, new Date()) ? h('div', { class: 'timer' }, clock(draft.startedAt), h('span', { class: 'tiny muted' }, 'time')) : null,
-      h('button', { class: 'btn primary block', onclick: () => finish() }, 'Finish workout'))),
+      h('button', { class: 'btn cancel-btn', 'aria-label': 'Cancel workout', onclick: cancelWorkout }, 'Cancel'),
+      h('button', { class: 'btn primary block', onclick: () => finish() }, 'Finish', h('span', {}, ' workout')))),
   ]);
 }
 
