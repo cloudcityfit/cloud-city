@@ -42,6 +42,14 @@ export const store = {
   get planLog() { return read('planLog', null); },
   set planLog(v) { write('planLog', v); },
 
+  // Weeks made smaller with "Change this week": { Monday key: workouts }.
+  get weekGoals() { return read('weekGoals', {}); },
+  setWeekGoal(week, n) {
+    const all = this.weekGoals;
+    if (n) all[week] = n; else delete all[week];
+    write('weekGoals', all);
+  },
+
   get workouts() { return read('workouts', []); },
   // Adds a workout, or replaces the one with the same id. Kept oldest first, so one added late lands on its own day.
   addWorkout(w) {

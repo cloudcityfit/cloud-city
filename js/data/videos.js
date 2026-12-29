@@ -181,4 +181,5 @@ export const VIDEOS = {
   inclinePushUp: 'https://www.youtube.com/shorts/Mc-Kdwnx_M8', // How To: Incline Push Up — Summit Performance Club
   landmineSquat: 'https://www.youtube.com/shorts/3G7iX4ypLTY', // Landmine Front Squats — Willie Ray
   backpackOhExt: 'https://www.youtube.com/shorts/KL1xNnrCvPA', // Bag Triceps Extension — Aaron Wilson
+  heavyBag: 'https://www.youtube.com/shorts/yWSVnvthdII', // How To PROPERLY Use A Heavy Bag — Hayabusa
 };

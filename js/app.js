@@ -1,15 +1,15 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
-import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, repsText, repsLong, weightLabel, weightNote, EMPTY_BAR, registerCustom, applyNames, nameMatches, CUSTOM_GROUPS, CUSTOM_LOADS } from './data/exercises.js';
-import { buildProgram, estimateMinutes, planMinutes, swapOptions, closeSwaps, swapItem, isAvailable, repRange, fixBodyweightReps, MUSCLE_NAMES, dayTitle, standardTitle, titleParts, cleanDayName, ownProgram, ownDay } from './engine/program.js';
+import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, repsLong, weightLabel, weightNote, EMPTY_BAR, registerCustom, applyNames, nameMatches, CUSTOM_GROUPS, CUSTOM_LOADS, isRounds, roundsText, noWeight, rangeText, planText, planLong } from './data/exercises.js';
+import { buildProgram, estimateMinutes, planMinutes, swapOptions, closeSwaps, swapItem, isAvailable, repRange, fixBodyweightReps, MUSCLE_NAMES, dayTitle, standardTitle, titleParts, cleanDayName, ownProgram, ownDay, START_ROUNDS } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
-import { HELPER_URL, callHelper, joinCrew, syncCrew, syncAgain, cheer, leaveCrew, myPoints, missedWeek, pointsFrom, plannedDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
+import { HELPER_URL, callHelper, joinCrew, syncCrew, syncAgain, cheer, leaveCrew, myPoints, missedWeek, pointsFrom, plannedDays, fullDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
-  suggestion, shortTip, lastEntry, history, change, allTimeBest, bestSet, fmtSet, fmtW, isStalled, newBests, weekly, programWeek, weeksAway, oddNumbers,
+  suggestion, shortTip, lastEntry, history, change, allTimeBest, bestSet, setsDone, fmtSet, fmtW, isStalled, newBests, weekly, programWeek, weeksAway, oddNumbers,
   improvementThisWeek, weekKey, strengthLine, totalLifted, workoutMinutes, minutesTrained, gymMinutes,
 } from './engine/progress.js';
-import { PTS, countsAsWorkout, streakRisk } from './engine/points.js';
+import { PTS, countsAsWorkout, streakRisk, leastFor } from './engine/points.js';
 import { validBackup, compareBackup, mergeBackup } from './engine/restore.js';
 
 // The photo helper (same Google Apps Script as Cloud Crew) holds the Anthropic key and asks Claude
@@ -275,6 +275,7 @@ function createExercise({ onDone, edit = null }) {
   const group = h('select', { class: 'field', 'aria-label': 'Muscle it works' },
     h('option', { value: '' }, 'Muscle it works…'), CUSTOM_GROUPS.map((g) => h('option', { value: g.id }, g.name)));
   const load = h('select', { class: 'field', 'aria-label': 'How the weight works' }, CUSTOM_LOADS.map((l) => h('option', { value: l.id }, l.name)));
+  const rounds = edit?.unit === 'round'; // nothing to weigh
   const status = h('p', { class: 'small muted cx-status', 'aria-live': 'polite' });
   const match = h('div');
   const pic = h('div', { class: 'cx-photo' }, photo ? h('img', { src: photo, alt: 'Your photo' }) : null);
@@ -340,7 +341,7 @@ function createExercise({ onDone, edit = null }) {
     if (!name.value.trim()) { say('Give it a name.', 'gold'); name.focus(); return; }
     if (!group.value) { say('Pick the muscle it works.', 'gold'); group.focus(); return; }
     const id = edit ? edit.id : 'cx_' + uid();
-    const c = { ...edit, id, name: name.value.trim(), group: group.value, load: load.value, photo };
+    const c = { ...edit, id, name: name.value.trim(), group: group.value, load: rounds ? 'none' : load.value, photo };
     store.saveCustomEx(c); registerCustom([c]);
     if (edit && edit.group !== c.group) refitCustom(id);
     close(); onDone(id);
@@ -348,14 +349,47 @@ function createExercise({ onDone, edit = null }) {
 
   const typed = () => JSON.stringify([name.value.trim(), group.value, load.value, photo]), start = typed();
   const close = openSheet({ closeLabel: 'Cancel', dirty: () => typed() !== start },
-    h('h2', {}, edit ? 'Edit your machine' : 'Add a machine from your gym'),
+    h('h2', {}, edit ? 'Edit your exercise' : 'Add a machine from your gym'),
     h('p', { class: 'small muted', style: 'margin-top:6px' }, edit ? 'Your past workouts with it stay and show the new name.' : PHOTO_AI_URL ? 'Snap the machine and Cloud Captain names it for you.' : 'Snap the machine so you know it later, then fill in three boxes.'),
     h('div', { style: 'margin-top:14px' }, pic, photoBtns, camera, gallery, codeRow, idBtn, status, match),
     h('label', { class: 'cx-label' }, 'Name', name),
     h('label', { class: 'cx-label' }, 'Muscle it works', group),
-    h('label', { class: 'cx-label' }, 'How the weight works', load),
+    rounds ? null : h('label', { class: 'cx-label' }, 'How the weight works', load),
     h('button', { class: 'btn primary block', style: 'margin-top:18px', onclick: saveIt }, edit ? 'Save changes' : 'Add exercise'),
     edit ? h('button', { class: 'btn block', style: 'margin-top:10px;color:var(--down)', onclick: () => hideCustom(EX[edit.id], () => { close(); onDone(null); }) }, 'Remove from my exercises') : null);
+}
+
+// "Create your own": a name, sets and reps (or rounds), and a weight. onDone gets the new id and the numbers typed.
+function createOwn({ name: startName = '', onDone }) {
+  let rounds = false;
+  const name = h('input', { class: 'field', maxlength: 40, value: startName, autocomplete: 'off', placeholder: 'Like "Battle ropes"' });
+  const num = (label, value, mode, clean, hint) => h('input', { class: 'field', inputmode: mode, value, placeholder: hint, maxlength: mode === 'decimal' ? 5 : 3, autocomplete: 'off', 'aria-label': label, oninput: (e) => { e.target.value = clean(e.target.value); } });
+  const sets = num('Sets', '3', 'numeric', cleanReps, '3'), reps = num('Reps', '', 'numeric', cleanReps, '10'), weight = num('Weight in lb', '', 'decimal', cleanWeight, 'none'), rnds = num('Rounds', '', 'numeric', cleanReps, String(START_ROUNDS));
+  const box = h('div'), status = h('p', { class: 'small gold', style: 'margin-top:12px', 'aria-live': 'polite' });
+  const cell = (label, input) => h('label', { class: 'cx-label grow' }, label, input);
+  const a = h('button', { class: 'choice', onclick: () => set(false) }, 'Reps'), b = h('button', { class: 'choice', onclick: () => set(true) }, 'Rounds');
+  const set = (v) => {
+    rounds = v; a.setAttribute('aria-pressed', String(!v)); b.setAttribute('aria-pressed', String(v));
+    box.replaceChildren(v ? h('div', { class: 'row own-nums' }, cell('Rounds', rnds)) : h('div', { class: 'row own-nums' }, cell('Sets', sets), cell('Reps', reps), cell('Weight (lb)', weight)),
+      h('p', { class: 'tiny muted', style: 'margin-top:8px' }, v ? 'For things like bag work or sparring. Each round counts as one set.' : 'No weight? Leave it empty.'));
+  };
+  const int = (el, max) => Math.min(max, Number(el.value) || 0);
+  const save = () => {
+    const n = name.value.trim().replace(/\s+/g, ' '), same = EXERCISES.find((x) => !x.hidden && x.name.toLowerCase() === n.toLowerCase());
+    if (!n) { status.textContent = 'Give it a name.'; name.focus(); return; }
+    if (same) { status.textContent = `You already have ${same.name}. Pick it from the list, or use another name.`; name.focus(); return; }
+    const lb = Number(weight.value) || 0, id = 'cx_' + uid();
+    const start = rounds ? { sets: 1, reps: int(rnds, 99) || START_ROUNDS, weight: 0 } : { sets: int(sets, MAX_SETS) || 3, reps: int(reps, 100), weight: lb };
+    const c = { id, name: n, group: 'other', load: rounds ? 'none' : lb ? 'mach' : 'bw', unit: rounds ? 'round' : null, start, photo: null };
+    store.saveCustomEx(c); registerCustom([c]);
+    close(); onDone(id, start);
+  };
+  const typed = () => JSON.stringify([name.value.trim(), sets.value, reps.value, weight.value, rnds.value]), was = typed();
+  const close = openSheet({ closeLabel: 'Cancel', dirty: () => typed() !== was }, h('h2', {}, 'Create your own'),
+    h('label', { class: 'cx-label' }, 'Name', name),
+    h('div', { class: 'cx-label' }, 'Count it in'), h('div', { class: 'row keep-switch', style: 'margin-top:6px' }, a, b),
+    box, status, h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: save }, 'Add exercise'));
+  set(false);
 }
 
 const editCustom = (exId, onDone) => createExercise({ edit: store.customEx.find((x) => x.id === exId), onDone });
@@ -373,10 +407,17 @@ function refitCustom(exId) {
 // ---------- adding, removing and reordering exercises ----------
 // A new exercise gets the same sets and rep range the program builder would give it.
 function newItem(exId, goal) {
-  const ex = EX[exId];
-  const role = ex.kind === 'i' ? 'iso' : 'compound';
-  const [repLow, repHigh] = repRange(ex, goal, role);
-  return { exId, slot: slotsFor(exId)[0], sets: ex.kind === 'i' && goal === 'health' ? 2 : 3, repLow, repHigh, role, added: true };
+  const ex = EX[exId], own = ex.start; // own: the numbers typed when it was created
+  const role = ex.kind === 'i' ? 'iso' : 'compound', slot = slotsFor(exId)[0];
+  if (isRounds(exId)) { const n = own?.reps || START_ROUNDS; return { exId, slot, sets: 1, repLow: n, repHigh: n, role, added: true }; }
+  const [repLow, repHigh] = own?.reps ? [own.reps, own.reps] : repRange(ex, goal, role);
+  return { exId, slot, sets: own?.sets || (ex.kind === 'i' && goal === 'health' ? 2 : 3), repLow, repHigh, role, added: true };
+}
+// A planned exercise with empty boxes, ready to log. One of their own that was never logged starts with the weight typed when it was
+// created; preset remembers that nobody typed it here.
+function logItem(it) {
+  const lb = lastEntry(it.exId, store.workouts) ? 0 : EX[it.exId]?.start?.weight, preset = lb ? fmtW(lb) : undefined;
+  return { ...it, weight: preset || '', preset, reps: Array(it.sets).fill('') };
 }
 
 // Exercise picker, grouped by muscle. Only exercises the user's equipment and avoid list allow.
@@ -418,13 +459,16 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
     const others = more.filter((ex) => (needle ? nameMatches(ex, needle) || (MUSCLE_NAMES[mainMuscle(ex.id)] || '').includes(needle) : showMore));
     if (others.length) parts.push([h('div', { class: 'pick-group' }, 'Not in your equipment yet'), h('p', { class: 'small muted' }, 'Does your gym have it? Tap to add it.'), others.map(optMore)]);
     else if (!needle && more.length) parts.push([h('button', { class: 'btn block', style: 'margin-top:18px', onclick: () => { showMore = true; draw(); } }, `Show ${more.length} more your gym may have`)]);
-    list.replaceChildren(...(parts.length ? parts.flat(Infinity) : [h('p', { class: 'muted small', style: 'margin-top:12px' }, 'No match. Try another word.')]));
+    list.replaceChildren(...(parts.length ? parts.flat(Infinity) : [h('p', { class: 'muted small', style: 'margin-top:12px' }, 'No match. Try another word, or make it yourself:'),
+      h('button', { class: 'opt', onclick: () => own(q.trim()) }, `✎ Create "${q.trim()}"`)]));
   };
   const search = h('input', { class: 'field', type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', oninput: (e) => draw(e.target.value) });
   draw();
+  const own = (name = '') => { close(); createOwn({ name, onDone: onPick }); };
+  const ownBtn = h('button', { class: 'opt own-first', onclick: () => own() }, '✎ Create your own', h('div', { class: 'small muted' }, 'Type the name, reps and weight'));
   const mine = h('button', { class: 'btn block dashed', style: 'margin-top:12px', onclick: () => { close(); createExercise({ onDone: onPick }); } },
     '📷 Add a machine from your gym');
-  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, title), top, mine, h('div', { style: 'margin-top:12px' }, search), list,
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, title), ownBtn, mine, top, h('div', { style: 'margin-top:12px' }, search), list,
     h('p', { class: 'tiny muted', style: 'margin-top:14px' }, 'The list follows your equipment. Change it under Me → My equipment.'));
   return close;
 }
@@ -434,6 +478,12 @@ const MAX_SETS = 6;
 function setStepper(it, onSets) {
   const name = EX[it.exId]?.name || 'exercise', btn = (label, text, n) => h('button', { class: 'step-btn', 'aria-label': `${label} ${name}`, disabled: n < 1 || n > MAX_SETS, onclick: () => onSets(n) }, text);
   return h('span', { class: 'stepper' }, btn('Take a set off', '−', it.sets - 1), h('span', {}, `${it.sets} set${it.sets === 1 ? '' : 's'}`), btn('Add a set to', '+', it.sets + 1));
+}
+// − 5 rounds + for things counted in rounds.
+const MAX_ROUNDS = 30;
+function roundStepper(it, onRounds) {
+  const n = it.repHigh, name = EX[it.exId]?.name || 'exercise', btn = (label, text, to) => h('button', { class: 'step-btn', 'aria-label': `${label} ${name}`, disabled: to < 1 || to > MAX_ROUNDS, onclick: () => { it.repLow = it.repHigh = to; onRounds(); } }, text);
+  return h('span', { class: 'stepper' }, btn('Take a round off', '−', n - 1), h('span', {}, roundsText(n)), btn('Add a round to', '+', n + 1));
 }
 // Changes the number of boxes on something being logged. Asks before dropping a set that has reps typed in it.
 function changeSets(it, n) {
@@ -461,7 +511,11 @@ function editExercise(it, dayIdx, done) {
   const [sw, keep] = keepSwitch(false);
   const name = h('input', { class: 'field', maxlength: 40, value: ex.name, autocomplete: 'off', 'aria-label': 'Exercise name' });
   const sets = h('div', { class: 'edit-sets' }), reps = h('div', { class: 'chips', style: 'margin-top:8px' });
-  const draw = () => { sets.replaceChildren(setStepper(d, (n) => { d.sets = n; draw(); })); reps.replaceChildren(...repChips(d, draw)); };
+  const rounds = isRounds(it.exId);
+  const draw = () => {
+    if (rounds) return sets.replaceChildren(roundStepper(d, draw));
+    sets.replaceChildren(setStepper(d, (n) => { d.sets = n; draw(); })); reps.replaceChildren(...repChips(d, draw));
+  };
   draw();
   const typed = () => JSON.stringify([name.value.trim(), d.sets, d.repLow, d.repHigh]), start = typed();
   const save = () => {
@@ -477,9 +531,9 @@ function editExercise(it, dayIdx, done) {
   const close = openSheet({ closeLabel: 'Cancel', dirty: () => typed() !== start }, h('h2', {}, 'Edit exercise'),
     h('label', { class: 'cx-label' }, 'Name', name),
     ex.std && ex.name !== ex.std ? h('button', { class: 'linkbtn small', onclick: () => { name.value = ex.std; } }, `Use the original name: ${ex.std}`) : null,
-    h('div', { class: 'cx-label' }, 'Sets'), sets,
-    h('div', { class: 'cx-label' }, `Reps per set${ex.each ? `, each ${ex.each}` : ''}`), reps,
-    planned(store.program) ? [h('div', { class: 'cx-label', style: 'margin-bottom:8px' }, 'Use these sets and reps'), sw] : null,
+    h('div', { class: 'cx-label' }, rounds ? 'Rounds' : 'Sets'), sets,
+    rounds ? null : h('div', { class: 'cx-label' }, `Reps per set${ex.each ? `, each ${ex.each}` : ''}`), rounds ? null : reps,
+    planned(store.program) ? [h('div', { class: 'cx-label', style: 'margin-bottom:8px' }, rounds ? 'Use this many rounds' : 'Use these sets and reps'), sw] : null,
     h('button', { class: 'btn primary block', style: 'margin-top:18px', onclick: save }, 'Save'),
     ex.custom && !ex.hidden ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); editCustom(ex.id, done); } }, 'Change its photo or muscle, or remove it') : null);
 }
@@ -491,8 +545,9 @@ function reorderList(items, { onRemove, onChange, sets = false, reps = false } =
     const grip = h('span', { class: 'grip', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
     const row = h('div', { class: 'rrow' }, grip,
       h('div', { class: 'grow' }, h('div', { class: 'rname' }, EX[it.exId].name),
-        sets ? h('div', { class: 'row small muted', style: 'margin-top:4px' }, setStepper(it, (n) => { it.sets = n; draw(); }), reps ? h('button', { class: 'linkbtn small', 'aria-label': `Change the reps for ${EX[it.exId].name}`, onclick: () => pickReps(it, draw) }, repsLong(it)) : `${repsLong(it)}`)
-          : h('div', { class: 'tiny muted' }, `${it.sets} × ${repsText(it)}`)),
+        sets && isRounds(it.exId) ? h('div', { class: 'row small muted', style: 'margin-top:4px' }, roundStepper(it, draw))
+          : sets ? h('div', { class: 'row small muted', style: 'margin-top:4px' }, setStepper(it, (n) => { it.sets = n; draw(); }), reps ? h('button', { class: 'linkbtn small', 'aria-label': `Change the reps for ${EX[it.exId].name}`, onclick: () => pickReps(it, draw) }, repsLong(it)) : `${repsLong(it)}`)
+          : h('div', { class: 'tiny muted' }, planText(it))),
       onRemove ? h('button', { class: 'rx', 'aria-label': `Remove ${EX[it.exId].name}`, onclick: () => onRemove(i) }, '✕') : null);
     grip.addEventListener('pointerdown', (e) => drag(e, i, row, grip));
     return row;
@@ -530,7 +585,7 @@ function reorderList(items, { onRemove, onChange, sets = false, reps = false } =
 const REP_RANGES = [[3, 6], [5, 8], [6, 10], [8, 12], [10, 15], [12, 15], [15, 20]];
 // The rep ranges to pick from. Changes it right away, then calls onPick.
 const repChips = (it, onPick) => (REP_RANGES.some(([lo, hi]) => lo === it.repLow && hi === it.repHigh) ? REP_RANGES : [[it.repLow, it.repHigh], ...REP_RANGES]).map(([lo, hi]) => h('button', { class: 'chip', 'aria-pressed': String(it.repLow === lo && it.repHigh === hi),
-  onclick: () => { it.repLow = lo; it.repHigh = hi; onPick(); } }, `${lo}–${hi}`));
+  onclick: () => { it.repLow = lo; it.repHigh = hi; onPick(); } }, rangeText(lo, hi)));
 function pickReps(it, onPick) {
   const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Reps per set'), h('p', { class: 'small muted', style: 'margin-top:6px' }, `${EX[it.exId].name}. When every set hits the top number, the app tells you to go up.`),
     h('div', { class: 'chips', style: 'margin-top:16px' }, repChips(it, () => { close(); onPick(); })));
@@ -582,7 +637,7 @@ function showPastProgram(p) {
     h('h2', {}, programLabel(p)),
     h('p', { class: 'small muted', style: 'margin-top:4px' }, `${goalName} · used ${fmtDate(p.startedAt || p.createdAt, { month: 'short', day: 'numeric' })} – ${fmtDate(p.endedAt, { month: 'short', day: 'numeric' })}`),
     p.days.map((d, di) => h('div', { style: 'margin-top:14px' }, h('b', {}, dayTitle(p.days, di)),
-      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`)))))),
+      h('ul', { class: 'exlist' }, d.items.map((it) => h('li', {}, h('span', {}, EX[it.exId].name), h('span', { class: 'sets' }, planText(it))))))),
     h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => {
       const msg = 'Switch back to this routine? Your current routine is saved under Past routines, so you can switch again anytime.'
         + (store.draft ? ' Your workout in progress will be thrown away.' : '');
@@ -599,6 +654,14 @@ function nameBox(days, dayIdx, placeholder) {
 }
 const setTitle = (day, title) => { if (title) day.title = title; else delete day.title; };
 const nameTaken = (days, dayIdx, title) => !!title && days.some((_, i) => i !== dayIdx && dayTitle(days, i).toLowerCase() === title.toLowerCase());
+
+// A blank workout's name is only for that one workout.
+function renameBlank(draft, onDone) {
+  const input = h('input', { class: 'field', maxlength: 40, style: 'margin-top:14px', value: draft.name || '', placeholder: BLANK, 'aria-label': 'Workout name', autocomplete: 'off' });
+  const save = () => { draft.name = input.value.trim().replace(/\s+/g, ' '); store.draft = draft; close(); toast('Name saved'); onDone(); };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Rename this workout'), input, h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: save }, 'Save'));
+}
 
 function renameDay(dayIdx, onDone) {
   const p = store.program, name = nameBox(p.days, dayIdx);
@@ -676,10 +739,13 @@ function startOwn() {
 // A tappable line in the Today and My plan lists. at: { dayIdx, idx } = its spot in the plan, or {} for a workout in progress.
 function exRow(it, at) {
   return h('li', { class: 'tap' }, h('button', { class: 'ex-row', 'aria-label': `${EX[it.exId].name}, details`, onclick: () => showExercise(it, at) },
-    h('span', { class: 'grow' }, EX[it.exId].name), h('span', { class: 'sets' }, `${it.sets} × ${repsText(it)}`), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
+    h('span', { class: 'grow' }, EX[it.exId].name), h('span', { class: 'sets' }, planText(it)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
 }
 
-const lastLine = (last, ex) => `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb${ex.assist ? ' help' : ''}` : ' reps'}`; // same order as the workout boxes: sets, then lb. – = a skipped set
+const lastLine = (last, ex) => isRounds(ex.id) ? roundsText(setsDone(last)) : `${last.reps.map((r) => r || '–').join(', ').replace(/(, –)+$/, '')}${last.weight ? ` × ${fmtW(last.weight)} lb${ex.assist ? ' help' : ''}` : ' reps'}`; // same order as the workout boxes: sets, then lb. – = a skipped set
+
+// A saved exercise in the history lists: "135 lb · 8, 8, 7" or "6 rounds".
+const entryText = (e) => (isRounds(e.exId) ? roundsText(setsDone(e)) : `${e.weight ? fmtW(e.weight) + (EX[e.exId]?.assist ? ' lb help · ' : ' lb · ') : ''}${e.reps.filter(Boolean).join(', ')}`);
 
 // Notes for an exercise: the "📝 Notes" tool button opens the box; a saved note can be tapped too. Saves as you type and shows again next time.
 function notesBlock(ex) {
@@ -713,8 +779,8 @@ function showExercise(it, { dayIdx = null, idx = null } = {}) {
       store.program = p; toast(`${EX[exId].name} is in your plan`); render();
     } });
   openSheet({ closeLabel: 'Close' },
-    h('div', { class: 'row between' }, h('div', { class: 'grow' }, h('h2', {}, ex.name), h('p', { class: 'small muted', style: 'margin-top:4px' }, `${plural(it.sets, 'set')} of ${repsLong(it)}`)),
-      whyButton(['exercise', 'setsReps', 'progression'], ctxFor({ item: it }))),
+    h('div', { class: 'row between' }, h('div', { class: 'grow' }, h('h2', {}, ex.name), h('p', { class: 'small muted', style: 'margin-top:4px' }, planLong(it))),
+      whyButton(isRounds(it.exId) ? ['setsReps'] : ['exercise', 'setsReps', 'progression'], ctxFor({ item: it }))),
     ex.photo ? h('img', { class: 'cx-big', src: ex.photo, alt: ex.name, style: 'margin-top:12px' }) : null,
     last ? h('div', { class: 'last-time' }, h('span', { class: 'lt-label' }, 'Last time'), h('b', {}, lastLine(last, ex)), h('span', { class: 'small muted' }, relDay(last.date)))
       : h('p', { class: 'small muted', style: 'margin-top:12px' }, "You haven't logged this one yet."),
@@ -1356,31 +1422,31 @@ function renderToday() {
         h('button', { class: 'btn small', onclick: () => { store.program = { ...program, offerAfterWeek: week + (week > 8 ? 4 : 3) }; render(); } }, 'Keep my routine')));
   }
 
-  const title = own && !draft ? '' : dayTitle(program.days, draft ? draft.dayIdx : nextIdx);
-  const otherDays = () => sheet(h('h2', {}, 'Pick a workout'), h('p', { class: 'small muted', style: 'margin:6px 0 4px' }, 'Your plan carries on from whichever one you pick.'),
-    program.days.map((d, i) => h('button', { class: 'opt', onclick: () => { startWorkout(i); } }, dayTitle(program.days, i), h('div', { class: 'small muted' }, d.items.map((it) => EX[it.exId].name).join(', ')))));
+  const title = draft ? draftTitle(draft) : own ? '' : dayTitle(program.days, nextIdx);
+  const full = fullDays();
 
   mount([
     topbar(),
     h('div', { class: 'week' },
-      h('div', { class: 'week-days' }, h('div', { class: 'clouds', 'aria-hidden': 'true' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))),
+      h('div', { class: 'week-days' }, h('div', { class: 'clouds', 'aria-hidden': 'true' }, Array.from({ length: Math.max(wk.planned, wk.thisWeek) }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))),
         h('span', { class: 'small muted' }, `${wk.thisWeek} of ${wk.planned} this week`)),
       h('div', { class: 'row week-streak' }, h('b', {}, `🔥 ${plural(streak, 'week')}`), whyButton(['streak'], ctxFor(), 'sm'))),
+    h('div', { class: 'row week-btns' }, h('button', { class: 'btn small grow', onclick: addWorkoutSheet }, '+ Add a workout'), h('button', { class: 'btn small grow', onclick: weekSheet }, 'Change this week')),
+    wk.planned < full ? h('p', { class: 'small muted week-note' }, `Just this week: ${plural(wk.planned, 'workout')} instead of ${full}.`) : null,
     risk?.kind === 'soon' ? h('p', { class: 'small week-note' }, `${plural(risk.need, 'more workout')} by Sunday ${risk.need === 1 ? 'keeps' : 'keep'} your ${streak}-week streak. ${plural(risk.left, 'day')} left${risk.trainedToday ? ' after today' : ''}.`) : null,
     wk.short ? h('p', { class: 'small muted week-note' }, `${wk.short === 1 ? 'One short workout' : `${wk.short} short workouts`} didn't count this week. It takes at least ${PTS.minExercises} exercises and ${PTS.minSets} sets.`) : null,
-    program.daysPerWeek !== wk.planned ? h('p', { class: 'small muted week-note' }, `Your new ${program.daysPerWeek}-day ${own ? 'goal' : 'plan'} starts counting ${new Date().getDay() === 1 ? 'next Monday' : 'Monday'}.`) : null,
+    program.daysPerWeek !== full ? h('p', { class: 'small muted week-note' }, `Your new ${program.daysPerWeek}-day ${own ? 'goal' : 'plan'} starts counting ${new Date().getDay() === 1 ? 'next Monday' : 'Monday'}.`) : null,
     askMissed ? missedCard(missed) : null,
     warn ? streakCard(risk, pts) : null,
     own && !draft ? ownToday(program, done, wk.thisWeek >= wk.planned, risk, away) : done ? doneHero(title, day, wk.thisWeek >= wk.planned, risk, () => startWorkout(nextIdx)) : h('div', { class: 'card hero' }, h('img', { src: todayMascot(risk), alt: '' }),
       h('div', { class: 'small muted' }, draft ? ['In progress', sameDay(draft.startedAt, new Date()) ? [' · ', clock(draft.startedAt)] : null] : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : 'Next up'),
       heroTitle(titleParts(title)[0]),
-      h('p', { class: 'small hero-sub' }, titleParts(title)[1] ? [titleParts(title)[1], h('br')] : null, `${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min · ${plural((draft ? draft.items : day.items).length, 'exercise')}`),
+      h('p', { class: 'small hero-sub' }, titleParts(title)[1] ? [titleParts(title)[1], h('br')] : null, `${draft && draft.dayIdx == null ? '' : `${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min · `}${plural((draft ? draft.items : day.items).length, 'exercise')}`),
       !draft && away >= 3 ? h('p', { class: 'small hero-note' }, 'Welcome back! Your weights start a little lighter.') : null,
       draft && !sameDay(draft.startedAt, new Date()) ? h('p', { class: 'small hero-note' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
       h('button', { class: 'btn primary block', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout')),
     own && !draft ? null : h('ul', { class: 'exlist today-list' }, (draft ? draft.items : day.items).map((it, i) => exRow(it, draft ? {} : { dayIdx: nextIdx, idx: i }))),
     h('div', { class: 'row today-links' },
-      draft || own ? null : h('button', { class: 'btn small grow', onclick: otherDays }, 'Other workouts'),
       own && !program.days.length ? null : h('button', { class: 'btn small grow', onclick: () => go('#/plan') }, own ? 'Edit my workouts' : `My plan · ${week > 8 ? 'finished' : `week ${week} of 8`}`)),
     isIOS ? installCard() : null,
     crewCards(),
@@ -1438,23 +1504,77 @@ const clockText = (startedAt) => {
 const clock = (startedAt) => h('span', { class: 'clock', role: 'timer', 'aria-label': 'Workout time', 'data-from': startedAt }, clockText(startedAt));
 setInterval(() => document.querySelectorAll('.clock').forEach((el) => { el.textContent = clockText(el.dataset.from); }), 1000);
 
+// dayIdx null: a blank workout. It isn't part of the plan: exercises are added as they go, and the plan's next workout stays next.
 function startWorkout(dayIdx) {
   removeMode = false;
-  const day = store.program.days[dayIdx];
-  store.draft = {
-    dayIdx, startedAt: new Date().toISOString(),
-    items: day.items.map((it) => ({ ...it, weight: '', reps: Array(it.sets).fill('') })),
-  };
+  store.draft = { dayIdx, startedAt: new Date().toISOString(), items: dayIdx == null ? [] : store.program.days[dayIdx].items.map(logItem) };
   cloudRush(() => go('#/workout'));
+}
+const BLANK = 'My workout'; // what a blank workout is called until someone names it
+const draftTitle = (d) => (d.dayIdx == null ? d.name || BLANK : dayTitle(store.program.days, d.dayIdx));
+
+// "+ Add a workout" on Today: any day, blank or from the plan. Today starts it live with the timer; another day opens the form to type it in.
+let addPreset = null; // { date, dayIdx } for that form
+function addWorkoutSheet() {
+  const days = store.program.days, draft = store.draft, ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return dayStr(d); };
+  let when = draft ? 'yesterday' : 'today', typeIn = false, date = ago(2);
+  const body = h('div');
+  const pick = (i) => {
+    if (when === 'today' && !typeIn) return startWorkout(i);
+    if (when === 'other' && (!date || date > ago(0))) return toast('Pick today or an earlier day');
+    addPreset = { date: when === 'today' ? ago(0) : when === 'yesterday' ? ago(1) : date, dayIdx: i };
+    go('#/edit/new');
+  };
+  const draw = () => {
+    const live = when === 'today' && !typeIn;
+    const chip = (id, label) => h('button', { class: 'chip', 'aria-pressed': String(when === id), onclick: () => { when = id; typeIn = false; draw(); } }, label);
+    const opt = (i, name, sub) => h('button', { class: 'opt', onclick: () => pick(i) }, name, h('div', { class: 'small muted one-line' }, sub));
+    body.replaceChildren(h('div', {},
+      h('div', { class: 'cx-label', style: 'margin-bottom:8px' }, 'When?'),
+      h('div', { class: 'chips' }, chip('today', 'Today'), chip('yesterday', 'Yesterday'), chip('other', 'Another day')),
+      when === 'other' ? h('input', { class: 'field', type: 'date', style: 'margin-top:10px', 'aria-label': 'What day was it?', max: ago(0), value: date, onchange: (e) => { date = e.target.value; } }) : null,
+      live && draft ? [h('p', { class: 'small', style: 'margin-top:16px' }, `You're in the middle of ${draftTitle(draft)}. Finish it before you start another one.`), h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => go('#/workout') }, 'Resume workout')]
+        : [h('div', { class: 'cx-label' }, live ? 'What are you doing?' : 'What did you do?'),
+          opt(null, 'Blank workout', 'Start empty and add your own exercises'),
+          days.map((d, i) => (d.items.length ? opt(i, dayTitle(days, i), d.items.map((it) => EX[it.exId].name).join(', ')) : null))],
+      when === 'today' ? h('div', { class: 'center', style: 'margin-top:14px' }, h('button', { class: 'linkbtn', onclick: () => { typeIn = !typeIn; draw(); } }, typeIn ? 'Start it now with the timer instead' : 'Already did it today? Type it in instead')) : null));
+  };
+  draw();
+  openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Add a workout'), body);
+}
+
+// "Change this week" on Today: fewer workouts, for this week only. The streak rules are in goalFor and weekPoints (js/engine/points.js).
+function weekSheet() {
+  const full = fullDays(), own = !!store.program.own, done = weekly(store.workouts, full, new Date(), countsAsWorkout).thisWeek, least = leastFor(full, done);
+  if (least === full) {
+    return sheet(h('h2', {}, 'Change this week'), h('p', { style: 'margin-top:12px' }, done >= full ? `You already did your ${full} this week. Anything extra is a bonus: use + Add a workout.`
+      : `Your ${own ? 'goal' : 'plan'} is ${plural(full, 'workout')} a week, so there's nothing to take away. Need the whole week off? That's what the rest pass is for.`));
+  }
+  let n = Math.max(least, plannedDays());
+  const body = h('div');
+  const draw = () => {
+    const step = (text, label, to) => h('button', { class: 'btn week-step', 'aria-label': label, disabled: to < least || to > full, onclick: () => { n = to; draw(); } }, text), left = n - done;
+    body.replaceChildren(h('div', { class: 'row week-pick' }, step('−', 'One workout less', n - 1), h('div', { class: 'center', 'aria-live': 'polite' }, h('div', { class: 'week-num' }, n), h('div', { class: 'small muted' }, `workout${n === 1 ? '' : 's'} this week`)), step('+', 'One workout more', n + 1)),
+      h('div', { class: 'clouds', 'aria-hidden': 'true' }, Array.from({ length: n }, (_, i) => h('i', { class: i < done ? 'on' : '' }))),
+      h('p', { class: 'small center', style: 'margin-top:14px' }, `${done} done, ${left ? `${left} to go` : 'and that finishes your week'}.${n < full && !own ? ` The workout${full - n === 1 ? '' : 's'} you leave out come${full - n === 1 ? 's' : ''} up first next week.` : ''}`),
+      h('p', { class: 'small muted center', style: 'margin-top:8px' }, n < full ? `This week still counts for your streak. The weekly plan and streak points need your full ${full}.` : `That's your normal week. Tap − to do fewer.`));
+  };
+  draw();
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, 'Change this week'),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, `Only this week. Next Monday it goes back to ${store.program.daysPerWeek}.`), body,
+    h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => {
+      store.setWeekGoal(weekKey(new Date()), n < full ? n : 0);
+      syncAgain().catch(() => {}); close(); toast(n < full ? `${plural(n, 'workout')} this week` : `Back to ${full} this week`); render();
+    } }, 'Save'));
 }
 
 // ---------- workout logging ----------
 // Asks about numbers that look like a typo before they are saved. cardOf: finds the exercise's card, to jump to the box.
 function askOdd(odd, onRight, cardOf) {
-  const say = (o) => (o.kind === 'weight' ? `${o.value.toLocaleString('en-US')} lb` : `${o.value} reps`);
-  const usual = (o) => (o.low ? `Last time was ${fmtW(o.usual)} lb.` : o.usual ? `Your most so far is ${o.kind === 'weight' ? `${fmtW(o.usual)} lb` : `${o.usual} reps`}.` : 'That looks high for a first time.');
+  const say = (o) => (o.kind === 'weight' ? `${o.value.toLocaleString('en-US')} lb` : `${o.value} ${isRounds(o.exId) ? 'rounds' : 'reps'}`);
+  const usual = (o) => (o.low ? `Last time was ${fmtW(o.usual)} lb.` : o.usual ? `Your most so far is ${o.kind === 'weight' ? `${fmtW(o.usual)} lb` : `${o.usual} ${isRounds(o.exId) ? 'rounds' : 'reps'}`}.` : 'That looks high for a first time.');
   const close = openSheet({ closeLabel: null }, h('h2', {}, odd.length === 1 ? `Did you mean ${say(odd[0])}?` : 'Did you mean these?'),
-    odd.map((o) => h('div', { style: 'margin-top:12px' }, h('b', {}, EX[o.exId].name + (odd.length > 1 ? `: ${say(o)}` : '')), h('div', { class: 'small muted' }, `${o.kind === 'reps' ? `Set ${o.set + 1}. ` : ''}${usual(o)}`))),
+    odd.map((o) => h('div', { style: 'margin-top:12px' }, h('b', {}, EX[o.exId].name + (odd.length > 1 ? `: ${say(o)}` : '')), h('div', { class: 'small muted' }, `${o.kind === 'reps' && !isRounds(o.exId) ? `Set ${o.set + 1}. ` : ''}${usual(o)}`))),
     h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => {
       close();
       const card = cardOf(odd[0]), box = odd[0].kind === 'weight' ? card.querySelector('.weight input') : card.querySelectorAll('.log input')[odd[0].set];
@@ -1468,8 +1588,8 @@ const cleanWeight = (s) => s.replace(/,/g, '.').replace(/[^0-9.]/g, '').replace(
 // Rep boxes: whole numbers. Anything after a dot or comma is dropped, so 8.5 never turns into 85.
 const cleanReps = (s) => s.split(/[.,]/)[0].replace(/\D/g, '');
 
-// A weight with no reps next to it: half filled in, not skipped.
-const noReps = (it) => Number(it.weight) > 0 && !it.reps.some((r) => Number(r) > 0);
+// A weight with no reps next to it: half filled in, not skipped. A weight that was only filled in for them doesn't count.
+const noReps = (it) => Number(it.weight) > 0 && it.weight !== it.preset && !it.reps.some((r) => Number(r) > 0);
 // Points at the first rep box of an exercise that has a weight but no reps.
 function askReps(card, exId) {
   const box = card.querySelector('.log input');
@@ -1487,7 +1607,7 @@ function entriesFrom(items) {
     if (!reps.some((r) => r > 0)) return;
     const load = EX[it.exId]?.load;
     let weight = it.weight === '' || isNaN(Number(it.weight)) ? null : Number(it.weight); // a lone "." is no weight
-    if (weight == null) { if (load === 'bw' || load === 'band') weight = 0; else if (missing == null) missing = idx; }
+    if (weight == null) { if (load === 'bw' || noWeight(EX[it.exId])) weight = 0; else if (missing == null) missing = idx; }
     entries.push({ exId: it.exId, slot: it.slot, weight, reps, sets: it.sets, repLow: it.repLow, repHigh: it.repHigh });
   });
   return { entries, missing, halfDone: half < 0 ? null : half };
@@ -1500,7 +1620,7 @@ function renderWorkout() {
   const draft = store.draft;
   if (!draft) return go('#/today');
   const program = store.program, profile = store.profile, workouts = store.workouts;
-  const day = program.days[draft.dayIdx];
+  const blank = draft.dayIdx == null; // not one of the plan's workouts, so nothing here can be kept in the plan
   const save = () => { store.draft = draft; };
   // One exercise is open at a time; the others are a single line. A tap opens another, Done opens the next.
   let openIdx = draft.items.findIndex((it) => it.open && !it.collapsed);
@@ -1520,7 +1640,7 @@ function renderWorkout() {
   const collapsedCard = (it, idx) => {
     const ex = EX[it.exId];
     const reps = it.reps.filter((r) => r !== '');
-    const summary = !reps.length ? 'Skipped' : it.weight !== '' && Number(it.weight) > 0 ? `${reps.join(', ')} × ${fmtW(Number(it.weight))} lb${ex.assist ? ' help' : ''}` : `${reps.join(', ')} reps`;
+    const summary = !reps.length ? 'Skipped' : isRounds(it.exId) ? roundsText(Number(reps[0])) : it.weight !== '' && Number(it.weight) > 0 ? `${reps.join(', ')} × ${fmtW(Number(it.weight))} lb${ex.assist ? ' help' : ''}` : `${reps.join(', ')} reps`;
     return h('div', { class: 'ex collapsed' + (removeMode ? ' removing' : ''), id: 'ex-' + idx },
       h('button', { class: 'ex-fold', 'aria-label': `${ex.name}, done. Tap to open.`, onclick: () => { openItem(idx); jumpTo(document.getElementById('ex-' + idx)); } },
         h('span', { class: 'check' }, '✓'),
@@ -1535,16 +1655,16 @@ function renderWorkout() {
     return h('div', { class: 'ex folded' + (removeMode ? ' removing' : ''), id: 'ex-' + idx },
       h('button', { class: 'ex-fold', 'aria-label': `${ex.name}. Tap to open.`, 'aria-expanded': 'false', onclick: () => { openItem(idx); jumpTo(document.getElementById('ex-' + idx)); } },
         h('span', { class: 'ex-name grow' }, ex.name),
-        reps.length ? h('span', { class: 'small fold-typed' }, reps.join(', ')) : h('span', { class: 'small muted fold-sets' }, `${it.sets} × ${repsText(it)}`)),
+        reps.length ? h('span', { class: 'small fold-typed' }, isRounds(it.exId) ? roundsText(Number(reps[0])) : reps.join(', ')) : h('span', { class: 'small muted fold-sets' }, planText(it))),
       pickOverlay(ex, idx));
   };
 
   const markFinished = (it, idx, weightInput) => {
     const ex = EX[it.exId];
-    if (it.reps.some((r) => r !== '') && it.weight === '' && ex.load !== 'bw' && ex.load !== 'band') {
+    if (it.reps.some((r) => r !== '') && it.weight === '' && ex.load !== 'bw' && !noWeight(ex)) {
       weightInput.classList.add('error'); weightInput.focus(); toast(`Add the weight for ${ex.name}`); return;
     }
-    if (noReps(it)) return askReps(document.getElementById('ex-' + idx), it.exId);
+    if (noReps({ ...it, preset: null })) return askReps(document.getElementById('ex-' + idx), it.exId);
     const r = document.querySelector(`#ex-${idx} .done-btn`)?.getBoundingClientRect();
     if (r) cloudBurst(r.left + r.width / 2, r.top + r.height / 2);
     it.collapsed = true; it.open = false; draft.lastAt = new Date().toISOString();
@@ -1561,14 +1681,14 @@ function renderWorkout() {
     const ex = EX[it.exId];
     const sug = suggestion(it, workouts, profile, new Date(), draft.items);
     const last = lastEntry(it.exId, workouts);
-    const lastReps = last ? last.reps : [];
+    const rounds = isRounds(it.exId), lastReps = last ? last.reps : ex.start?.reps && !rounds ? it.reps.map(() => ex.start.reps) : [];
     const goalCls = sug.kind === 'up' || sug.kind === 'bw-up' || sug.kind === 'more' ? ' up' : sug.kind === 'down' ? ' down' : '';
     const el = h('div', { class: 'ex' + (removeMode ? ' removing' : ''), id: 'ex-' + idx });
     const markDone = () => el.classList.toggle('done', it.reps.some((r) => r !== ''));
 
-    const repInputs = it.reps.map((r, si) => h('div', { class: 'cell' }, h('label', { 'aria-hidden': 'true' }, si + 1),
-      h('input', { inputmode: 'numeric', pattern: '[0-9]*', 'aria-label': `${ex.name} set ${si + 1} reps`, value: r,
-        placeholder: lastReps[si] ? String(lastReps[si]) : '', maxlength: 3,
+    const repInputs = it.reps.map((r, si) => h('div', { class: 'cell' + (rounds ? ' rounds' : '') }, h('label', { 'aria-hidden': 'true' }, rounds ? 'Rounds' : si + 1),
+      h('input', { inputmode: 'numeric', pattern: '[0-9]*', 'aria-label': rounds ? `${ex.name} rounds` : `${ex.name} set ${si + 1} reps`, value: r,
+        placeholder: lastReps[si] ? String(lastReps[si]) : '', maxlength: rounds ? 2 : 3,
         oninput: (e) => { e.target.value = cleanReps(e.target.value); it.reps[si] = e.target.value; el.querySelectorAll('.log input').forEach((x) => x.classList.remove('error')); touch(); markDone(); } })));
     const weightInput = h('input', { inputmode: 'decimal', 'aria-label': `${ex.name} weight`, value: it.weight, placeholder: weightHint(last, ex), maxlength: 5,
       oninput: (e) => { e.target.value = cleanWeight(e.target.value); it.weight = e.target.value; el.querySelectorAll('.log input').forEach((x) => x.classList.remove('error')); touch(); } });
@@ -1577,17 +1697,17 @@ function renderWorkout() {
     el.append(...[
       h('div', { class: 'row between' }, ex.photo ? h('button', { class: 'ex-thumb', 'aria-label': `Photo of ${ex.name}`, onclick: () => showPhoto(ex) }, h('img', { src: ex.photo, alt: '' })) : null,
         h('div', { class: 'grow' }, h('div', { class: 'ex-name' }, ex.name),
-        h('div', { class: 'ex-target' }, h('span', {}, `${plural(it.sets, 'set')} of ${repsLong(it)}`),
+        h('div', { class: 'ex-target' }, h('span', {}, planLong(it)),
           h('button', { class: 'edit-ex', 'aria-label': `Edit ${ex.name}: name, sets and reps`, onclick: () => editExercise(it, draft.dayIdx, () => { save(); renderWorkout(); }) }, '✎ Edit'))),
-        whyButton(['setsReps', 'exercise', 'progression'], ctxFor({ item: it, tip: sug.text, last: last ? lastLine(last, ex) : null }))),
+        whyButton(rounds ? ['setsReps'] : ['setsReps', 'exercise', 'progression'], ctxFor({ item: it, tip: sug.text, last: last ? lastLine(last, ex) : null }))),
       h('div', { class: 'goal' + goalCls }, h('span', { 'aria-hidden': 'true' }, '🎯'), h('span', {}, shortTip(it, sug, workouts))),
       sug.to ? h('button', { class: 'btn small switch-to', onclick: () => switchTo(idx, sug.to) }, `🔁 Switch to ${EX[sug.to].name}`) : null,
-      h('div', { class: 'log' }, repInputs, ex.load === 'band' ? null : [
+      h('div', { class: 'log' }, repInputs, noWeight(ex) ? null : [
         h('div', { class: 'cell weight' }, h('label', {}, weightLabel(ex)), weightInput)]),
       weightNote(ex) && (!last || (ex.bar && last.weight < EMPTY_BAR)) ? h('p', { class: 'tiny muted weight-note' }, weightNote(ex)) : null, // until they've done it once, or if the last number looks like plates only
       h('div', { class: 'ex-tools' },
         h('a', { class: 'btn', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to'),
-        h('button', { class: 'btn', onclick: () => openSwap(idx) }, '🔁 Swap'),
+        rounds ? null : h('button', { class: 'btn', onclick: () => openSwap(idx) }, '🔁 Swap'),
         h('button', { class: 'btn', onclick: () => notes.edit() }, '📝 Notes')),
       notes,
       h('button', { class: 'done-btn', onclick: () => markFinished(it, idx, weightInput) }, h('span', { class: 'check' }, '✓'), 'Done'),
@@ -1599,9 +1719,9 @@ function renderWorkout() {
   // Puts another exercise in this spot, today or in the plan too. Returns whether the plan changed.
   const putIn = (idx, exId, keep) => {
     const it = draft.items[idx], swapped = swapItem(it, exId, program.goal);
-    draft.items[idx] = { ...swapped, weight: '', reps: Array(swapped.sets).fill(''), open: it.open };
+    draft.items[idx] = { ...logItem(swapped), open: it.open };
     let kept = false;
-    if (keep) {
+    if (keep && !blank) {
       const prog = store.program, items = prog.days[draft.dayIdx].items, pi = items.findIndex((x) => x.exId === it.exId);
       if (pi >= 0 && !items.some((x) => x.exId === exId)) { items[pi] = swapItem(items[pi], exId, prog.goal); store.program = prog; kept = true; }
     }
@@ -1610,7 +1730,7 @@ function renderWorkout() {
   };
   const openSwap = (idx) => {
     const [sw, keep] = keepSwitch(false);
-    swapSheet(draft.items[idx], draft.items, { top: sw, onPick: (exId) => {
+    swapSheet(draft.items[idx], draft.items, { top: blank ? null : sw, onPick: (exId) => {
       if (draft.items[idx].reps.some((r) => r !== '') && !confirm(`Swap in ${EX[exId].name}? The sets you typed for ${EX[draft.items[idx].exId].name} will be cleared.`)) return;
       putIn(idx, exId, keep());
     } });
@@ -1618,35 +1738,35 @@ function renderWorkout() {
   // The easier or harder version a tip offers: one tap, today and from now on.
   const switchTo = (idx, exId) => {
     if (draft.items[idx].reps.some((r) => r !== '') && !confirm(`Switch to ${EX[exId].name}? The sets you typed for ${EX[draft.items[idx].exId].name} will be cleared.`)) return;
-    toast(`${EX[exId].name} is in${putIn(idx, exId, true) ? ` today and every ${dayTitle(program.days, draft.dayIdx)} after` : ' for today'}`);
+    toast(`${EX[exId].name} is in${putIn(idx, exId, true) ? ` today and every ${draftTitle(draft)} after` : ' for today'}`);
   };
 
   const openRemove = (idx) => {
     const it = draft.items[idx], name = EX[it.exId].name;
     // The plan's matching spot: the same exercise, or, if it was swapped in just for today, the exercise it replaced.
-    const planItems = store.program.days[draft.dayIdx].items;
+    const planItems = blank ? [] : store.program.days[draft.dayIdx].items;
     let pi = planItems.findIndex((x) => x.exId === it.exId);
     if (pi < 0 && !it.added) pi = planItems.findIndex((x) => x.slot === it.slot && !draft.items.some((d) => d.exId === x.exId));
     const planName = pi >= 0 ? EX[planItems[pi].exId].name : null;
     const remove = (fromPlan) => {
       draft.items.splice(idx, 1); save();
       if (fromPlan && pi >= 0) { const p = store.program; p.days[draft.dayIdx].items.splice(pi, 1); store.program = p; }
-      removeMode = false; close(); toast(fromPlan ? `Removed ${planName || name} from every ${dayTitle(program.days, draft.dayIdx)}` : `Removed ${name} for today`); renderWorkout();
+      removeMode = false; close(); toast(fromPlan ? `Removed ${planName || name} from every ${draftTitle(draft)}` : `Removed ${name}${blank ? '' : ' for today'}`); renderWorkout();
     };
     const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, `Remove ${name}?`),
       it.reps.some((r) => r !== '') ? h('p', { class: 'small muted', style: 'margin-top:6px' }, 'The sets you typed for it will be lost.') : null,
-      h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => remove(false) }, 'Just today'),
-      pi >= 0 ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => remove(true) }, `Today and every ${dayTitle(program.days, draft.dayIdx)} after`) : null,
+      h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => remove(false) }, blank ? 'Remove' : 'Just today'),
+      pi >= 0 ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => remove(true) }, `Today and every ${draftTitle(draft)} after`) : null,
       pi >= 0 && planName !== name ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `${name} was swapped in today, so this takes ${planName} out of your plan.`) : null,
-      pi < 0 ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `It was only added for today, so it won't come back on your next ${dayTitle(program.days, draft.dayIdx)}.`) : null);
+      pi < 0 && !blank ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `It was only added for today, so it won't come back on your next ${draftTitle(draft)}.`) : null);
   };
 
   const openAdd = () => {
     const [sw, keep] = keepSwitch(false);
-    pickExercise({ exclude: draft.items.map((x) => x.exId), top: sw, onPick: (exId) => {
+    pickExercise({ exclude: draft.items.map((x) => x.exId), top: blank ? null : sw, onPick: (exId) => {
       const it = newItem(exId, program.goal);
-      draft.items.push({ ...it, weight: '', reps: Array(it.sets).fill('') }); save();
-      if (keep()) { const p = store.program; if (!p.days[draft.dayIdx].items.some((x) => x.exId === exId)) p.days[draft.dayIdx].items.push(it); store.program = p; }
+      draft.items.push(logItem(it)); save();
+      if (!blank && keep()) { const p = store.program; if (!p.days[draft.dayIdx].items.some((x) => x.exId === exId)) p.days[draft.dayIdx].items.push(it); store.program = p; }
       toast(`Added ${EX[exId].name}`); renderWorkout();
       document.getElementById('ex-' + (draft.items.length - 1))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } });
@@ -1655,7 +1775,7 @@ function renderWorkout() {
   // The things you rarely need, behind the ••• button.
   const openMenu = () => {
     const close = openSheet({ closeLabel: 'Close' }, h('h2', {}, 'Workout options'),
-      h('button', { class: 'opt', onclick: () => { close(); renameDay(draft.dayIdx, renderWorkout); } }, '✎ Rename this workout'),
+      h('button', { class: 'opt', onclick: () => { close(); if (blank) renameBlank(draft, renderWorkout); else renameDay(draft.dayIdx, renderWorkout); } }, '✎ Rename this workout'),
       draft.items.length > 1 ? h('button', { class: 'opt', onclick: () => { close(); openReorder(); } }, '↕ Change the order') : null,
       h('button', { class: 'opt danger', onclick: () => { if (confirm('Discard this workout? Nothing will be saved.')) { store.draft = null; go('#/today'); } } }, 'Discard this workout'));
   };
@@ -1665,12 +1785,12 @@ function renderWorkout() {
     const [sw, keep] = keepSwitch(false);
     const close = openSheet({ closeLabel: null }, h('h2', {}, 'Change the order'),
       h('p', { class: 'small muted', style: 'margin-top:4px' }, 'Hold ☰ and drag. Your typed sets move with each exercise.'),
-      sw, reorderList(items),
+      blank ? null : sw, reorderList(items),
       h('div', { class: 'row', style: 'margin-top:20px' },
         h('button', { class: 'btn grow', onclick: () => close() }, 'Cancel'),
         h('button', { class: 'btn primary grow', onclick: () => {
           draft.items = items; save();
-          if (keep()) { const p = store.program; p.days[draft.dayIdx].items = applyOrder(p.days[draft.dayIdx].items, items); store.program = p; }
+          if (!blank && keep()) { const p = store.program; p.days[draft.dayIdx].items = applyOrder(p.days[draft.dayIdx].items, items); store.program = p; }
           close(); renderWorkout();
         } }, 'Done')));
   };
@@ -1732,11 +1852,11 @@ function renderWorkout() {
   const saveFinished = (entries, when, end = null) => { // end: when they stopped, for the workout time
     if (!store.draft) return; // a second quick tap: it's already saved
     const date = when.toISOString();
-    const workout = { id: uid(), date, startedAt: draft.startedAt, dayIdx: draft.dayIdx, dayName: dayTitle(program.days, draft.dayIdx), entries };
+    const workout = { id: uid(), date, startedAt: draft.startedAt, dayIdx: draft.dayIdx, dayName: draftTitle(draft), entries };
     const minutes = end ? gymMinutes(draft.startedAt, end) : minutesTrained(draft.startedAt, draft.lastAt);
     if (minutes) workout.minutes = minutes;
     store.addWorkout(workout);
-    store.nextDay = program.own ? 0 : (draft.dayIdx + 1) % program.days.length;
+    if (!blank) store.nextDay = program.own ? 0 : (draft.dayIdx + 1) % program.days.length;
     store.draft = null;
     finishSync = { id: workout.id, done: syncCrew() }; // the crew sees it next time they look; no waiting here
     finishSync.done.catch(() => {});
@@ -1751,16 +1871,17 @@ function renderWorkout() {
   mount([
     h('header', { class: 'topbar' },
       h('button', { class: 'back', 'aria-label': 'Back', onclick: () => go('#/today') }, h('span', { class: 'chev' }, '‹')),
-      h('h2', { class: 'grow workout-name' + (titleParts(dayTitle(program.days, draft.dayIdx))[0].length > 20 ? ' long' : '') }, titleParts(dayTitle(program.days, draft.dayIdx))[0]),
+      h('h2', { class: 'grow workout-name' + (titleParts(draftTitle(draft))[0].length > 20 ? ' long' : '') }, titleParts(draftTitle(draft))[0]),
       h('span', { class: 'small muted done-count' }, `${doneCount} of ${draft.items.length} done`),
       h('button', { class: 'more-btn', 'aria-label': 'Workout options', onclick: openMenu }, h('i'), h('i'), h('i'))),
     h('div', { class: 'bolt' + (pct === 100 ? ' full' : ''), 'aria-hidden': 'true' }, h('span', {}, h('i', { style: `--from:${boltFrom}%;--to:${pct}%` }))),
+    draft.items.length ? null : h('div', { class: 'card center stack' }, h('img', { class: 'mascot sm', src: 'img/cloudman-stand.webp', alt: '' }), h('p', { class: 'muted' }, 'Add your first exercise. Then add more as you go.')),
     draft.items.map((it, i) => (it.collapsed ? null : card(it, i))),
     draft.items.some((it) => it.collapsed) ? h('div', { class: 'section-title finished-title' }, 'Finished') : null,
     draft.items.map((it, i) => (it.collapsed ? card(it, i) : null)),
     removeMode ? h('p', { class: 'remove-tip' }, 'Tap the exercise you want to remove.') : null,
     h('div', { class: 'row add-ex' },
-      h('button', { class: 'btn dashed grow', onclick: () => { removeMode = false; openAdd(); } }, '+ Add exercise'),
+      h('button', { class: draft.items.length ? 'btn dashed grow' : 'btn primary grow', onclick: () => { removeMode = false; openAdd(); } }, '+ Add exercise'),
       draft.items.length ? h('button', { class: 'btn dashed danger grow' + (removeMode ? ' on' : ''), 'aria-pressed': String(removeMode),
         onclick: () => { removeMode = !removeMode; renderWorkout(); } }, removeMode ? 'Done' : '− Remove exercise') : null),
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner finish-bar' }, sameDay(draft.startedAt, new Date()) ? h('div', { class: 'timer' }, clock(draft.startedAt), h('span', { class: 'tiny muted' }, 'time')) : null,
@@ -1848,7 +1969,7 @@ function renderDone(id) {
       h('p', { class: 'small', style: 'margin-top:8px;color:' + (past.hit ? 'var(--up)' : 'var(--muted)') },
         past.hit ? `Plan complete that week! 🔥 ${mine.streak}-week streak` : `Saved to ${longDay(w.date)}. ${past.real} workout${past.real === 1 ? '' : 's'} counted that week.`)) : null,
     h('div', { class: 'card' },
-      h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: wk.planned }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
+      h('div', { class: 'row between' }, h('b', {}, 'This week'), h('div', { class: 'row' }, h('div', { class: 'dots' }, Array.from({ length: Math.max(wk.planned, wk.thisWeek) }, (_, i) => h('i', { class: i < wk.thisWeek ? 'on' : '' }))), h('b', {}, `${wk.thisWeek} of ${wk.planned}`))),
       h('p', { class: 'small', style: 'margin-top:8px;color:' + (week.hit ? 'var(--up)' : 'var(--muted)') }, streakLine)),
     bests.length ? h('div', { class: 'card' }, h('h3', {}, '🏆 New bests'),
       h('ul', { class: 'exlist' }, bests.map((b) => h('li', {}, h('span', {}, EX[b.exId].name), h('span', { class: 'sets', style: 'color:var(--up)' }, fmtSet(b.best)))))) : null,
@@ -2033,7 +2154,7 @@ function renderLift(exId) {
   let shown = 0;
   const showRows = (n) => {
     list.append(...entries.slice(shown, shown + n).map((e) => h('div', { class: 'histrow' }, h('span', {}, fmtDate(e.date)),
-      h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + (ex.assist ? ' lb help · ' : ' lb · ') : ''}${e.reps.filter(Boolean).join(', ')}`))));
+      h('span', { class: 'muted' }, entryText(e)))));
     shown = Math.min(entries.length, shown + n);
     const left = entries.length - shown;
     more.hidden = !left;
@@ -2043,17 +2164,17 @@ function renderLift(exId) {
   mount([
     topbar(ex.name, '#/progress'),
     h('div', { class: 'card' },
-      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, 'All-time best set'), h('h2', {}, fmtSet(best))), changeTag(exId, workouts)),
-      hist.length ? h('div', { class: 'small muted', style: 'margin-top:14px' }, line.unit === 'reps' ? 'Reps over time' : line.unit === 'help' ? 'Help from the machine' : 'Strength over time') : null,
+      h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'small muted' }, line.unit === 'rounds' ? 'Most rounds' : 'All-time best set'), h('h2', {}, fmtSet(best))), changeTag(exId, workouts)),
+      hist.length ? h('div', { class: 'small muted', style: 'margin-top:14px' }, line.unit === 'reps' ? 'Reps over time' : line.unit === 'rounds' ? 'Rounds over time' : line.unit === 'help' ? 'Help from the machine' : 'Strength over time') : null,
       chart.points.length ? lineChart(chart.points, { unit: flip ? 'lb' : line.unit, flip }) : null,
-      h('p', { class: 'tiny muted', style: 'margin-top:8px' }, line.unit === 'reps' ? 'Reps on your best set each session.'
+      h('p', { class: 'tiny muted', style: 'margin-top:8px' }, line.unit === 'rounds' ? 'How many rounds you did each session.' : line.unit === 'reps' ? 'Reps on your best set each session.'
         : line.unit === 'help' ? 'How much the machine helped you. The line goes up as you need less help.'
         : `The most you could probably lift once${weightLabel(ex) === 'lb each' ? ' in each hand' : ''}, worked out from the weight and reps of your best set. More reps or more weight both move it up.`,
         chart.per > 1 ? ` Each dot is the best of ${chart.per} sessions in a row.` : '')),
     h('div', { class: 'section-title' }, 'Every session'), list, more,
     h('div', { style: 'margin-top:14px' }, h('a', { class: 'btn block', href: videoUrl(exId), target: '_blank', rel: 'noopener' }, '▶ How-to video')),
     ex.photo ? h('img', { class: 'cx-big', src: ex.photo, alt: ex.name, style: 'margin-top:14px' }) : null,
-    ex.custom && !ex.hidden ? h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => editCustom(exId, (id) => (id ? renderLift(exId) : go('#/progress'))) }, '✎ Edit or remove this machine') : null,
+    ex.custom && !ex.hidden ? h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => editCustom(exId, (id) => (id ? renderLift(exId) : go('#/progress'))) }, '✎ Edit or remove this exercise') : null,
   ], { tabs: 'progress' });
 }
 
@@ -2079,7 +2200,7 @@ function renderLog(id) {
     topbar(fmtDate(w.date, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }), '#/progress'),
     h('p', { class: 'muted', style: 'margin:-8px 0 14px' }, cleanDayName(w.dayName) + (workoutMinutes(w) ? ` · ${timeText(workoutMinutes(w))}` : '')),
     h('div', { class: 'card' }, w.entries.map((e) => h('div', { class: 'histrow' }, h('b', {}, EX[e.exId]?.name || e.exId),
-      h('span', { class: 'muted' }, `${e.weight ? fmtW(e.weight) + (EX[e.exId]?.assist ? ' lb help · ' : ' lb · ') : ''}${e.reps.filter(Boolean).join(', ')}`)))),
+      h('span', { class: 'muted' }, entryText(e))))),
     h('button', { class: 'btn block', style: 'margin-top:14px', onclick: () => go('#/edit/' + id) }, 'Edit this workout'),
     h('div', { class: 'center', style: 'margin-top:14px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
       if (!confirm('Delete this workout from your history?')) return;
@@ -2096,46 +2217,47 @@ function renderLog(id) {
 // ---------- fix a saved workout, or add one you forgot ----------
 let editing = null; // { key, id, date: 'YYYY-MM-DD', dayIdx, dayName, items, start } while the screen is open
 const dayStr = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-const blankItems = (items) => items.map((it) => ({ ...it, weight: '', reps: Array(it.sets).fill('') }));
 
 function renderEdit(param) {
   const isNew = param === 'new', old = isNew ? null : store.workouts.find((x) => x.id === param);
   if (!isNew && !old) return go('#/progress');
-  const days = store.program.days, dayName = (i) => (i == null ? 'Other workout' : dayTitle(days, i));
+  const days = store.program.days, dayName = (i) => (i == null ? BLANK : dayTitle(days, i));
   const snap = (e) => JSON.stringify([e.date, e.dayIdx, e.dayName, e.items.map((it) => [it.exId, it.weight, it.reps])]);
   if (editing?.key !== param) {
     if (isNew) {
-      const i = days.length ? store.nextDay % days.length : null, y = new Date(); y.setDate(y.getDate() - 1);
-      editing = { key: param, id: uid(), date: dayStr(y), dayIdx: i, dayName: dayName(i), items: i == null ? [] : blankItems(days[i].items) };
+      const pre = addPreset, i = pre ? pre.dayIdx : days.length ? store.nextDay % days.length : null, y = new Date(); y.setDate(y.getDate() - 1);
+      addPreset = null;
+      editing = { key: param, id: uid(), fromToday: !!pre, date: pre?.date || dayStr(y), dayIdx: i, dayName: dayName(i), items: i == null ? [] : days[i].items.map(logItem) };
     } else {
       editing = { key: param, id: old.id, date: dayStr(old.date), dayIdx: old.dayIdx, dayName: old.dayName,
         items: old.entries.map((e) => ({ ...e, weight: e.weight ? String(e.weight) : '', reps: Array.from({ length: Math.max(e.reps.length, e.sets || 0) }, (_, i) => (e.reps[i] ? String(e.reps[i]) : '')) })) };
     }
     editing.start = snap(editing);
   }
-  const ed = editing, back = isNew ? '#/progress' : '#/log/' + param;
+  const ed = editing, back = isNew ? (ed.fromToday ? '#/today' : '#/progress') : '#/log/' + param;
   guard = { hash: location.hash, dirty: () => snap(ed) !== ed.start };
-  const typed = () => ed.items.some((it) => it.weight !== '' || it.reps.some((r) => r !== ''));
+  const typed = () => ed.items.some((it) => it.weight !== (it.preset || '') || it.reps.some((r) => r !== ''));
 
   const pickDay = (i) => {
     if (i === ed.dayIdx) return;
     if (typed() && !confirm('Switch days? The numbers you typed will be cleared.')) return;
-    ed.dayIdx = i; ed.dayName = dayName(i); ed.items = i == null ? [] : blankItems(days[i].items);
+    ed.dayIdx = i; ed.dayName = dayName(i); ed.items = i == null ? [] : days[i].items.map(logItem);
     renderEdit(param);
   };
 
   const card = (it, idx) => {
     const ex = EX[it.exId] || { name: 'Exercise', load: 'mach' };
     const last = isNew ? lastEntry(it.exId, store.workouts.filter((w) => dayStr(w.date) < ed.date)) : null; // gray numbers from the time before that day
-    const box = (label, value, mode, set, hint = '') => h('div', { class: 'cell' + (mode === 'decimal' ? ' weight' : '') }, h('label', {}, label),
-      h('input', { inputmode: mode, 'aria-label': `${ex.name} ${label}`, value, placeholder: hint, maxlength: mode === 'decimal' ? 5 : 3,
+    const rounds = isRounds(it.exId);
+    const box = (label, value, mode, set, hint = '') => h('div', { class: 'cell' + (mode === 'decimal' ? ' weight' : rounds ? ' rounds' : '') }, h('label', {}, label),
+      h('input', { inputmode: mode, 'aria-label': `${ex.name} ${label}`, value, placeholder: hint, maxlength: mode === 'decimal' ? 5 : rounds ? 2 : 3,
         oninput: (e) => { e.target.value = mode === 'decimal' ? cleanWeight(e.target.value) : cleanReps(e.target.value); e.target.closest('.log').querySelectorAll('input').forEach((x) => x.classList.remove('error')); set(e.target.value); } }));
     return h('div', { class: 'ex', id: 'ed-' + idx },
       h('div', { class: 'row between' }, h('div', { class: 'ex-name grow' }, ex.name),
         h('button', { class: 'linkbtn small', style: 'color:var(--down)', 'aria-label': `Remove ${ex.name}`, onclick: () => { ed.items.splice(idx, 1); renderEdit(param); } }, 'Remove')),
-      h('div', { class: 'ex-target' }, setStepper({ ...it, sets: it.reps.length }, (n) => { if (changeSets(it, n)) renderEdit(param); })),
-      h('div', { class: 'log' }, it.reps.map((r, si) => box(`Set ${si + 1}`, r, 'numeric', (v) => { it.reps[si] = v; }, last?.reps[si] ? String(last.reps[si]) : '')),
-        ex.load === 'band' ? null : [box(weightLabel(ex), it.weight, 'decimal', (v) => { it.weight = v; }, isNew ? weightHint(last, ex) : '')]));
+      rounds ? null : h('div', { class: 'ex-target' }, setStepper({ ...it, sets: it.reps.length }, (n) => { if (changeSets(it, n)) renderEdit(param); })),
+      h('div', { class: 'log' }, it.reps.map((r, si) => box(rounds ? 'Rounds' : `Set ${si + 1}`, r, 'numeric', (v) => { it.reps[si] = v; }, last?.reps[si] ? String(last.reps[si]) : '')),
+        noWeight(ex) ? null : [box(weightLabel(ex), it.weight, 'decimal', (v) => { it.weight = v; }, isNew ? weightHint(last, ex) : '')]));
   };
 
   const save = (checked = false) => {
@@ -2147,7 +2269,7 @@ function renderEdit(param) {
       return toast(`Add the weight for ${EX[ed.items[missing].exId]?.name || 'this exercise'}`);
     }
     if (halfDone != null) return askReps(document.getElementById('ed-' + halfDone), ed.items[halfDone].exId);
-    if (!entries.length) return toast('Type your reps for at least one set');
+    if (!entries.length) return toast('Type your reps or rounds for at least one exercise');
     const odd = checked === true ? [] : oddNumbers(entries, store.workouts.filter((w) => w.id !== ed.id), old);
     if (odd.length) return askOdd(odd, () => save(true), (o) => document.querySelector(`#ed-${ed.items.findIndex((x) => x.exId === o.exId)}`));
     let date = old?.date;
@@ -2159,24 +2281,30 @@ function renderEdit(param) {
     store.addWorkout({ ...(old || {}), id: ed.id, date, dayIdx: ed.dayIdx, dayName: ed.dayName.trim() || old?.dayName || dayName(ed.dayIdx), entries });
     if (isNew && newest && ed.dayIdx != null && !store.program.own) store.nextDay = (ed.dayIdx + 1) % days.length; // forgot to log one? The one after it is next
     syncCrew().catch(() => {});
-    toast(isNew ? 'Workout added' : 'Changes saved');
+    const saved = store.workouts.find((w) => w.id === ed.id), planned = plannedDays();
+    toast(!isNew ? 'Changes saved' : !countsAsWorkout(saved) ? `Saved. It takes ${PTS.minExercises} exercises and ${PTS.minSets} sets to count for your week.`
+      : weekKey(date) === weekKey(new Date()) ? `Workout added. ${weekly(store.workouts, planned, new Date(), countsAsWorkout).thisWeek} of ${planned} this week` : 'Workout added');
     guard = null;
-    nav(() => location.replace('#/log/' + ed.id));
+    nav(() => location.replace(ed.fromToday ? '#/today' : '#/log/' + ed.id));
   };
 
   const clash = () => store.workouts.some((w) => w.id !== ed.id && dayStr(w.date) === ed.date);
   mount([
     h('header', { class: 'topbar' },
       h('button', { class: 'back', 'aria-label': 'Back', onclick: () => { if (snap(ed) === ed.start || confirm(LEAVE)) { guard = null; go(back); } } }, h('span', { class: 'chev' }, '‹')),
-      h('h2', { class: 'grow' }, isNew ? 'Add a past workout' : 'Edit workout')),
+      h('h2', { class: 'grow' }, isNew ? 'Add a workout' : 'Edit workout')),
     h('div', { class: 'card stack', style: 'margin-bottom:12px' },
       h('label', { class: 'cx-label', style: 'margin-top:0' }, 'What day was it?', h('input', { class: 'field', type: 'date', max: dayStr(new Date()), value: ed.date, onchange: (e) => { ed.date = e.target.value; renderEdit(param); } })),
       clash() ? h('p', { class: 'small muted' }, 'You already have a workout on this day. Both are saved, but one a day counts for points.') : null,
       isNew ? h('div', {}, h('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Which workout?'),
-        h('div', { class: 'chips' }, [...days.map((_, i) => i), null].map((i) => h('button', { class: 'chip', 'aria-pressed': String(ed.dayIdx === i), onclick: () => pickDay(i) }, i == null ? 'Something else' : dayName(i))))) : null,
+        h('div', { class: 'chips' }, [...days.map((_, i) => i), null].map((i) => h('button', { class: 'chip', 'aria-pressed': String(ed.dayIdx === i), onclick: () => pickDay(i) }, i == null ? 'Blank workout' : dayName(i))))) : null,
       h('label', { class: 'cx-label' }, 'Name', h('input', { class: 'field', maxlength: 40, value: cleanDayName(ed.dayName), autocomplete: 'off', oninput: (e) => { ed.dayName = e.target.value; } }))),
     ed.items.map(card),
-    h('button', { class: 'btn dashed block', style: 'margin-top:12px', onclick: () => pickExercise({ exclude: ed.items.map((x) => x.exId), onPick: (exId) => { ed.items.push(...blankItems([newItem(exId, store.program.goal)])); renderEdit(param); } }) }, '+ Add exercise'),
+    h('button', { class: 'btn dashed block', style: 'margin-top:12px', onclick: () => pickExercise({ exclude: ed.items.map((x) => x.exId), onPick: (exId, made) => { // made: just created with its numbers, and this is a workout they already did, so those are what they did
+      const it = logItem(newItem(exId, store.program.goal));
+      if (made?.reps) { it.reps = it.reps.map(() => String(made.reps)); it.preset = undefined; }
+      ed.items.push(it); renderEdit(param);
+    } }) }, '+ Add exercise'),
     h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: () => save() }, isNew ? 'Save workout' : 'Save changes'))),
   ]);
 }
@@ -2645,6 +2773,7 @@ function renderCrew() {
           h('ul', { class: 'exlist point-key' }, POINT_KEY.map(([what, pts]) => h('li', {}, h('span', {}, what), h('b', {}, pts)))),
           h('p', { class: 'tiny muted', style: 'margin-top:8px' }, 'A workout counts when it has at least 2 exercises and 6 sets. Points for your plan and streak need at least 2 workouts that week. Respect and voice notes count up to 10 points a week.'),
           h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '🛡️ Rest pass: once every 6 weeks, take a week off without losing your streak. Use it on the Today screen, that week or the week after.'),
+          h('p', { class: 'tiny muted', style: 'margin-top:6px' }, 'Made a week smaller with Change this week? Your streak keeps going, but the plan and streak points need your full plan.'),
           h('p', { class: 'tiny muted', style: 'margin-top:6px' }, 'The board resets every Monday. Lifetime points never reset.'))),
       h('div', { class: 'card' },
         champs.length ? h('div', { class: 'champ-row' }, h('img', { src: 'img/cloudman-king.webp', alt: '' }),
@@ -2857,7 +2986,7 @@ if (store.profile) navigator.storage?.persisted?.().then((p) => p || navigator.s
 // A workout in progress whose day is no longer in the plan: put it on the first day, so the app can open.
 {
   const p = store.program, draft = store.draft;
-  if (p && draft && !p.days[draft.dayIdx]) store.draft = p.days.length ? { ...draft, dayIdx: 0 } : null;
+  if (p && draft && draft.dayIdx != null && !p.days[draft.dayIdx]) store.draft = p.days.length ? { ...draft, dayIdx: 0 } : null;
 }
 if (sheetDepth()) window.history.replaceState({ ...window.history.state, sheet: 0 }, ''); // reloaded with a sheet open
 render();

@@ -4,7 +4,8 @@
 // kind:    'c' compound (several joints) | 'i' isolation (one joint)
 // load:    how weight is added, used for the "go up" step: 'bb' barbell, 'db' dumbbell (per hand),
 //          'mach' machine/cable stack, 'bw' bodyweight (weight box = added weight, optional),
-//          'band' resistance band (no weight box; progress by reps, then a stronger band)
+//          'band' resistance band (no weight box; progress by reps, then a stronger band), 'none' nothing to weigh (no weight box)
+// unit:    'round' counts rounds in one box (heavy bag) instead of sets of reps; repLow = repHigh = the rounds planned
 // lower:   lower-body lift (bigger weight jumps)
 
 export const EQUIPMENT = [
@@ -68,6 +69,9 @@ const E = (id, name, needs, strain, kind, load, lower = false) => ({ id, name, n
 const P = (id, name, strain, kind) => ({ ...E(id, name, [], strain, kind, 'bw'), pack: true });
 
 export const EXERCISES = [
+  // Conditioning: counted in rounds, never in a ready-made day; people add it themselves
+  { ...E('heavyBag', 'Heavy bag (punching bag)', [], [], 'c', 'none'), unit: 'round' },
+
   // Squat pattern (front of thighs, glutes)
   E('backSquat', 'Barbell back squat', ['barbell', 'rack'], ['knees', 'lowerBack'], 'c', 'bb', true),
   E('frontSquat', 'Barbell front squat', ['barbell', 'rack'], ['knees'], 'c', 'bb', true),
@@ -333,9 +337,18 @@ export const HARDER = {
 // Many people can't do a full set of these the first time, so an easier one is offered right away.
 export const TOUGH = new Set(['pullUp', 'chinUp', 'dips', 'pushUp', 'declinePushUp', 'diamondPushUp', 'pikePushUp', 'elevatedPike', 'nordicCurl', 'hangingLegRaise']);
 
-// "8–12", or "8–12 each leg".
-export const repsText = (it) => `${it.repLow}–${it.repHigh}${EX[it.exId]?.each ? ` each ${EX[it.exId].each}` : ''}`;
-export const repsLong = (it) => `${it.repLow}–${it.repHigh} reps${EX[it.exId]?.each ? ` each ${EX[it.exId].each}` : ''}`;
+// Counted in rounds (one box), not sets of reps.
+export const isRounds = (exId) => EX[exId]?.unit === 'round';
+export const roundsText = (n) => `${n} round${n === 1 ? '' : 's'}`;
+// Lifts with no weight box at all.
+export const noWeight = (ex) => ex?.load === 'band' || ex?.load === 'none';
+// "8–12", "10" when it is one number, or "8–12 each leg".
+export const rangeText = (lo, hi) => (lo === hi ? String(lo) : `${lo}–${hi}`);
+export const repsText = (it) => `${rangeText(it.repLow, it.repHigh)}${EX[it.exId]?.each ? ` each ${EX[it.exId].each}` : ''}`;
+export const repsLong = (it) => `${rangeText(it.repLow, it.repHigh)} reps${EX[it.exId]?.each ? ` each ${EX[it.exId].each}` : ''}`;
+// What is planned for an exercise: "3 × 8–12" in lists, "3 sets of 8–12 reps" on its card, or "5 rounds" in both.
+export const planText = (it) => (isRounds(it.exId) ? roundsText(it.repHigh) : `${it.sets} × ${repsText(it)}`);
+export const planLong = (it) => (isRounds(it.exId) ? roundsText(it.repHigh) : `${it.sets} set${it.sets === 1 ? '' : 's'} of ${repsLong(it)}`);
 
 // Slots: each spot in a workout, with candidates in order of preference.
 // The program picks the first candidate the person has the equipment for and that doesn't strain an area they avoid.
@@ -367,6 +380,9 @@ export const SLOTS = {
   core2: { label: 'Abs', muscles: ['abs'], list: ['hangingKneeRaise', 'cableCrunch', 'machineCrunch', 'abRollout', 'hangingLegRaise', 'bicycleCrunch', 'legRaise', 'reverseCrunch', 'captainsChair', 'crunch', 'deadBug'] },
   neck: { label: 'Neck', muscles: ['neck'], list: ['neckCurl', 'neckExtension'] },
   neck2: { label: 'Neck', muscles: ['neck'], list: ['neckExtension', 'neckCurl'] },
+  // Not in any day by themselves: people add these.
+  conditioning: { label: 'Conditioning', muscles: ['conditioning'], list: ['heavyBag'] },
+  other: { label: 'Your own', muscles: ['other'], list: [] },
 };
 
 // Which slot an exercise belongs to (for Swap): every slot whose list includes it.
@@ -406,7 +422,7 @@ export function videoUrl(exId) {
 }
 
 // Other words people search for, on top of the name.
-const ALSO = { pecDeckFly: 'pec deck chest fly butterfly', reversePecDeck: 'reverse pec deck rear shoulder', machineAdduction: 'adductor inner thigh squeeze', machineAbduction: 'abductor outer thigh', machineHipThrust: 'glute drive bridge', latPulldown: 'pull down',
+const ALSO = { heavyBag: 'boxing kickboxing bag work punch', pecDeckFly: 'pec deck chest fly butterfly', reversePecDeck: 'reverse pec deck rear shoulder', machineAdduction: 'adductor inner thigh squeeze', machineAbduction: 'abductor outer thigh', machineHipThrust: 'glute drive bridge', latPulldown: 'pull down',
   machineCrunch: 'abdominal', machineChestPress: 'hammer strength', machineIncline: 'hammer strength', machineRow: 'hammer strength seated row', highRow: 'hammer strength', machineShoulderPress: 'hammer strength overhead', backExtension: 'hyperextension roman chair', splitSquat: 'bss' };
 // Search ignores spaces and hyphens, so "pecfly" and "pec fly" both work.
 const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -438,6 +454,7 @@ export const CUSTOM_GROUPS = [
   { id: 'glute', name: 'Glutes', slots: ['glute'], kind: 'c', lower: true },
   { id: 'calves', name: 'Calves', slots: ['calves'], kind: 'i', lower: true },
   { id: 'abs', name: 'Abs', slots: ['core', 'core2'], kind: 'i' },
+  { id: 'other', name: 'Not sure / something else', slots: ['other'], kind: 'c' },
 ];
 export const CUSTOM_LOADS = [
   { id: 'mach', name: 'Machine or cable (pin or plates)' },
@@ -447,11 +464,12 @@ export const CUSTOM_LOADS = [
   { id: 'band', name: 'Resistance band' },
 ];
 
+// start: { sets, reps, weight } typed when it was made (create your own). unit: 'round' when it counts rounds.
 // Puts saved custom exercises into the library. Hidden ones stay in EX so old workouts still show their name.
 export function registerCustom(list) {
   for (const c of list || []) {
     const g = CUSTOM_GROUPS.find((x) => x.id === c.group) || CUSTOM_GROUPS[0];
-    const ex = { id: c.id, name: c.name, needs: [], strain: [], kind: g.kind, load: c.load || 'mach', lower: !!g.lower,
+    const ex = { id: c.id, name: c.name, needs: [], strain: [], kind: g.kind, load: c.unit === 'round' ? 'none' : c.load || 'mach', lower: !!g.lower, unit: c.unit || null, start: c.start || null,
       custom: true, group: g.id, photo: c.photo || null, hidden: !!c.hidden };
     if (EX[c.id]) Object.assign(EX[c.id], ex);
     else { EX[c.id] = ex; EXERCISES.push(ex); }

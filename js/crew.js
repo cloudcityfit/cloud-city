@@ -2,9 +2,9 @@
 // Google Apps Script web app (apps-script/PhotoHelper.gs). Workouts stay on the phone;
 // the crew only ever gets short summaries (day, exercises, sets, new bests), never weights.
 import { store } from './store.js';
-import { newBests, weekly, weekKey, improvementThisWeek } from './engine/progress.js';
+import { newBests, setsDone, weekly, weekKey, improvementThisWeek } from './engine/progress.js';
 import { cleanDayName } from './engine/program.js';
-import { weekPoints, planInWeek, logPlan, seedPlanLog, countsAsWorkout, missedPass } from './engine/points.js';
+import { weekPoints, goalFor, planInWeek, logPlan, seedPlanLog, countsAsWorkout, missedPass } from './engine/points.js';
 
 export const HELPER_URL = 'https://script.google.com/macros/s/AKfycbyq_ltRC-MuEMl2QgvDM-AtQUY92SkiQBKkB-cWc3jg0haTQ0spaM_whqPJiSXjp1N6dQ/exec';
 // Testing on this PC only: a stand-in helper can be named in localStorage 'cc:dev:helper'. Ignored on the live site.
@@ -37,7 +37,7 @@ export function summaries(workouts, now = new Date()) {
     date: new Date(w.date).toISOString(),
     title: cleanDayName(w.dayName).slice(0, 60),
     exercises: w.entries.length,
-    sets: w.entries.reduce((n, e) => n + (e.reps || []).filter((r) => r > 0).length, 0),
+    sets: Math.min(300, w.entries.reduce((n, e) => n + setsDone(e), 0)),
     bests: newBests(w, sorted.filter((x) => x.date < w.date)).filter((b) => b.prev).length, // beat an earlier best, not a first try
   }));
 }
@@ -54,19 +54,21 @@ export function changePlan(change) {
 }
 const planIn = (log) => (week) => Math.min(7, Math.max(1, planInWeek(log, week)));
 
-// Days a week this week is judged by. After a mid-week change that is still the old number until Monday.
-export const plannedDays = (now = new Date()) => planIn(planLog())(weekKey(now));
+// The plan's days a week, for this week. After a mid-week change that is still the old number until Monday.
+export const fullDays = (now = new Date()) => planIn(planLog())(weekKey(now));
+// How many workouts this week asks for: the plan's number, or fewer after "Change this week".
+export const plannedDays = (now = new Date()) => goalFor(store.weekGoals, weekKey(now), fullDays(now));
 
 // This phone's points for every week of its history (see js/engine/points.js).
-export const myPoints = (now = new Date()) => weekPoints(store.workouts, planIn(planLog()), now, store.restPasses);
+export const myPoints = (now = new Date()) => weekPoints(store.workouts, planIn(planLog()), now, store.restPasses, store.weekGoals);
 
-export const missedWeek = (now = new Date()) => missedPass(store.workouts, planIn(planLog()), now, store.restPasses);
+export const missedWeek = (now = new Date()) => missedPass(store.workouts, planIn(planLog()), now, store.restPasses, store.weekGoals);
 
 // What one workout added to its week: { total, work, plan, bests, streak }.
 export function pointsFrom(id, now = new Date()) {
   const all = store.workouts, w = all.find((x) => x.id === id);
   const keys = ['work', 'plan', 'bests', 'streak'];
-  const week = (list) => weekPoints(list, planIn(planLog()), now, store.restPasses).weeks.find((x) => x.week === weekKey(w.date));
+  const week = (list) => weekPoints(list, planIn(planLog()), now, store.restPasses, store.weekGoals).weeks.find((x) => x.week === weekKey(w.date));
   const a = w && week(all), b = w && week(all.filter((x) => x.id !== id));
   const out = Object.fromEntries(keys.map((k) => [k, Math.max(0, (a?.[k] || 0) - (b?.[k] || 0))]));
   return { ...out, total: keys.reduce((n, k) => n + out[k], 0) };

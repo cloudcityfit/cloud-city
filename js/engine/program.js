@@ -1,7 +1,7 @@
 // Cloud City program builder: fixed, research-based rules (no AI).
 // Input: profile { daysPerWeek, minutes, goal, avoid[], equipment[] }
 // Output: program { createdAt, goal, minutes, days: [{ name, focus, items: [{ exId, slot, sets, repLow, repHigh, role }] }] }
-import { EX, SLOTS, NEAR, EASIER, HARDER, trainsSlot } from '../data/exercises.js';
+import { EX, SLOTS, NEAR, EASIER, HARDER, trainsSlot, isRounds } from '../data/exercises.js';
 
 // Day templates: slots in priority order. Lower-priority slots are dropped first when time is short.
 // 'HINGE_MAIN' becomes a deadlift for the strength goal and a Romanian deadlift otherwise.
@@ -55,6 +55,7 @@ export const cleanDayName = (s) => String(s || 'Workout').replace(/^Day \d+ · /
 
 // Minutes each set takes including rest. Big lifts need longer rest (about 2–3 min) to keep the next set strong.
 const MIN_PER_SET = { main: 4, c: 3, i: 2 };
+const MIN_PER_ROUND = 4; // a 3 minute round and a minute of rest
 const WARMUP_MIN = 5;
 
 export function isAvailable(ex, profile) {
@@ -124,7 +125,7 @@ function pick(slot, profile, usedToday, usedInProgram, vary, dayMain) {
 }
 
 function minutesFor(items) {
-  return WARMUP_MIN + items.reduce((t, it) => t + it.sets * (it.role === 'main' ? MIN_PER_SET.main : EX[it.exId].kind === 'i' ? MIN_PER_SET.i : MIN_PER_SET.c), 0);
+  return WARMUP_MIN + items.reduce((t, it) => t + (isRounds(it.exId) ? it.repHigh * MIN_PER_ROUND : it.sets) * (isRounds(it.exId) ? 1 : it.role === 'main' ? MIN_PER_SET.main : EX[it.exId].kind === 'i' ? MIN_PER_SET.i : MIN_PER_SET.c), 0);
 }
 
 export function estimateMinutes(day) {
@@ -289,8 +290,11 @@ function fromSlots(slots, item, profile, dayItems) {
   return [...ids].map((id) => EX[id]).filter((ex) => ex && ex.id !== item.exId && suits(ex, profile) && !today.has(ex.id));
 }
 
+export const START_ROUNDS = 3;
 export function swapItem(item, newExId, goal) {
   const ex = EX[newExId];
+  if (isRounds(newExId)) { const n = ex.start?.reps || START_ROUNDS; return { ...item, exId: newExId, role: 'compound', sets: 1, repLow: n, repHigh: n }; }
+  if (isRounds(item.exId)) item = { ...item, sets: 3 };
   let role = item.role;
   if (ex.kind === 'i') role = 'iso';
   else if (role === 'iso') role = 'compound';
@@ -323,4 +327,5 @@ export function weeklySets(program) {
 export const MUSCLE_NAMES = {
   quads: 'front thighs', hamstrings: 'back thighs', glutes: 'glutes', chest: 'chest', back: 'back', lowerBack: 'lower back',
   shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', calves: 'calves', abs: 'abs', neck: 'neck', adductors: 'inner thighs',
+  conditioning: 'conditioning', other: 'your own exercises',
 };

@@ -1,6 +1,6 @@
 // Cloud Crew points. Worked out on each phone from its own full history, then sent to the crew helper,
 // which adds cheer points, ranks the week and keeps lifetime totals. Rico set these rules on 2026-12-20.
-import { bestSet, weekKey, weekStart } from './progress.js';
+import { bestSet, setsDone, weekKey, weekStart } from './progress.js';
 
 export const PTS = {
   workout: 10,        // per workout...
@@ -17,10 +17,9 @@ export const PTS = {
   passEvery: 6,       // rest pass: once every 6 weeks you can choose to take a week off and keep the streak
 };
 
-const setsIn = (e) => (e.reps || []).filter((r) => r > 0).length;
 export function countsAsWorkout(w) {
-  const entries = (w.entries || []).filter((e) => setsIn(e) > 0);
-  return entries.length >= PTS.minExercises && entries.reduce((n, e) => n + setsIn(e), 0) >= PTS.minSets;
+  const entries = (w.entries || []).filter((e) => setsDone(e) > 0);
+  return entries.length >= PTS.minExercises && entries.reduce((n, e) => n + setsDone(e), 0) >= PTS.minSets;
 }
 
 const nextWeek = (d) => { const x = new Date(d); x.setDate(x.getDate() + 7); return weekStart(x); };
@@ -58,12 +57,19 @@ export function seedPlanLog(program, past, workouts) {
   }, []);
 }
 
+// How many workouts a week asks for: the plan's days, or fewer when that week was made smaller.
+export const goalFor = (goals, week, full) => Math.min(full, Math.max(1, goals?.[week] || full));
+// The smallest a week can be made: 2 workouts (1 for a 2 day plan), and never under what is done already. Less than that is what the rest pass is for.
+export const leastFor = (full, done = 0) => Math.min(full, Math.max(full > 2 ? 2 : 1, done));
+
 // Every week from the first workout to this week, with its points (cheers come from the crew helper).
 // passes: the weeks (Monday keys) the person chose to use their rest pass. A pass only counts in a week they missed
 // their plan, and only if it has recharged (6 weeks since the last one); hitting the plan anyway gives it back.
 // planned: days a week, or a function that gives the days for a week key.
+// goals: { week: days } for weeks the person made smaller ("Change this week"). Doing that many keeps the streak going, but the
+// plan and streak points still need the full plan, so making a week smaller never earns more.
 // Returns { weeks: [{ week, real, work, plan, bests, streak, hit, passUsed }], now, streak, pass: { ready, back, usingNow } }.
-export function weekPoints(workouts, planned, now = new Date(), passes = []) {
+export function weekPoints(workouts, planned, now = new Date(), passes = [], goals = {}) {
   const passSet = new Set(passes || []);
   const list = (workouts || []).filter((w) => w && w.date && Array.isArray(w.entries)).sort((a, b) => a.date.localeCompare(b.date));
   const needIn = (k) => (typeof planned === 'function' ? planned(k) : planned) || 3;
@@ -98,8 +104,8 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
   for (; ; d = nextWeek(d), i++) {
     const k = weekKey(d);
     const cell = byWeek[k] || { real: 0, bests: 0 };
-    const hit = cell.real >= needIn(k);
-    const paid = hit && cell.real >= PTS.planMin;
+    const hit = cell.real >= goalFor(goals, k, needIn(k));
+    const paid = cell.real >= needIn(k) && cell.real >= PTS.planMin;
     const current = k === nowKey;
     let passUsed = false;
     if (hit) streak++;
@@ -123,16 +129,16 @@ export function weekPoints(workouts, planned, now = new Date(), passes = []) {
 
 // Sick or away last week and never opened the app? The rest pass can still cover that week, all through the next one.
 // Returns { week, streak: the streak it brings back, real, planned: workouts done and needed that week }, or null when it can't help.
-export function missedPass(workouts, planned, now = new Date(), passes = []) {
+export function missedPass(workouts, planned, now = new Date(), passes = [], goals = {}) {
   const last = weekStart(now); last.setDate(last.getDate() - 7);
   const week = weekKey(last);
   if ((passes || []).includes(week)) return null;
-  const pts = weekPoints(workouts, planned, now, [...(passes || []), week]);
+  const pts = weekPoints(workouts, planned, now, [...(passes || []), week], goals);
+  const goalIn = (k) => goalFor(goals, k, typeof planned === 'function' ? planned(k) : planned);
   const w = pts.weeks.find((x) => x.week === week);
   if (!w?.passUsed) return null;
-  const need = typeof planned === 'function' ? planned(pts.now) : planned;
-  if (streakRisk(pts, need, workouts, now)?.kind === 'lost') return null; // too late to hit this week too, so the streak would end again on Sunday and the pass be wasted
-  return { week, streak: pts.streak - (pts.weeks[pts.weeks.length - 1].hit ? 1 : 0), real: w.real, planned: typeof planned === 'function' ? planned(week) : planned };
+  if (streakRisk(pts, goalIn(pts.now), workouts, now)?.kind === 'lost') return null; // too late to hit this week too, so the streak would end again on Sunday and the pass be wasted
+  return { week, streak: pts.streak - (pts.weeks[pts.weeks.length - 1].hit ? 1 : 0), real: w.real, planned: goalIn(week) };
 }
 
 // How this week's streak stands. today: true while today can still add a workout (one a day counts).

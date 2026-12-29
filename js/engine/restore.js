@@ -45,6 +45,7 @@ export function mergeBackup(phone, file, keep, now = new Date()) {
   out.bodyweight = union(a.bodyweight, b.bodyweight, 'id').sort((x, y) => String(x.date).localeCompare(String(y.date)));
   out.notes = { ...b.notes, ...a.notes };
   out.exNames = { ...b.exNames, ...a.exNames };
+  out.weekGoals = { ...b.weekGoals, ...a.weekGoals };
   out.restPasses = [...new Set([...(a.restPasses || []), ...(b.restPasses || [])])].sort();
 
   // Old routines from both, plus the plan that wasn't picked if it was ever trained or built by hand.
@@ -62,7 +63,7 @@ export function mergeBackup(phone, file, keep, now = new Date()) {
   out.planLog = logPlan([...log.values()].sort((x, y) => x.week.localeCompare(y.week)), out.program.daysPerWeek, out.workouts, now);
 
   // A half-finished workout only fits the plan it was started from.
-  const draftFrom = [a, b].find((d) => d.draft && d.program?.createdAt === out.program.createdAt && out.program.days[d.draft.dayIdx]);
+  const draftFrom = [a, b].find((d) => d.draft && d.program?.createdAt === out.program.createdAt && (d.draft.dayIdx == null || out.program.days[d.draft.dayIdx]));
   if (draftFrom) out.draft = draftFrom.draft; else delete out.draft;
 
   // Crew spot: the id, its saved feed and what was seen belong together.

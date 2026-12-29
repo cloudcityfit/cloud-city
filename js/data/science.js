@@ -1,6 +1,6 @@
 // The "why" cards behind every cloud-face button.
 // Plain English first, then the studies. Every study below was checked against its PubMed record on 2026-12-14.
-import { EX, SLOTS, trainsSlot } from './exercises.js';
+import { EX, SLOTS, trainsSlot, isRounds, rangeText } from './exercises.js';
 import { weeklySets, MUSCLE_NAMES } from '../engine/program.js';
 
 // How strong each kind of evidence is, strongest first. Shown as a small label on every study.
@@ -59,6 +59,7 @@ export const CARDS = {
       paras.push('A few hard sets a week is plenty, because your squats and deadlifts already work it too. If it\'s busy, 🔁 Swap gives you another lower back exercise.');
       return { title: `Why ${ex.name}?`, paras, refs: ['rdlLumbar', 'lumbarSpecific'] };
     }
+    if (key === 'conditioning' || key === 'other') return { title: ex.name, paras: ['You added this one yourself, so it isn\'t part of what the app picks for you. It still counts toward your week, and your history keeps every session.'], refs: [] };
     if (ex.kind === 'c') {
       paras.push(`${ex.name} works several muscles at once (${slot.muscles.map((m) => MUSCLE_NAMES[m]).join(', ')}), so you get more done per minute. That's why big lifts like this come first, while you're fresh.`);
     } else {
@@ -71,17 +72,18 @@ export const CARDS = {
   setsReps: (ctx) => {
     const { item, program, profile } = ctx;
     const goal = profile?.goal || program?.goal;
-    const paras = [];
+    const paras = [], range = rangeText(item.repLow, item.repHigh);
+    if (isRounds(item.exId)) return { title: 'How do rounds count?', paras: ['Type how many rounds you did. Every round counts as one set toward your workout.'], refs: [] };
     if (item.role === 'main' && EX[item.exId].load === 'bw') {
       paras.push(`This is your main lift of the day. Harder work builds the most max strength, so when every set hits ${item.repHigh}, make it harder with a tougher version or some added weight instead of piling on reps.`);
     } else if (item.role === 'main') {
-      paras.push(`${item.repLow}–${item.repHigh} reps is heavy work. Heavy sets build the most max strength, and this is your main lift of the day.`);
+      paras.push(`${range} reps is heavy work. Heavy sets build the most max strength, and this is your main lift of the day.`);
     } else if (goal === 'health') {
-      paras.push(`${item.repLow}–${item.repHigh} reps with a moderate weight: enough effort to build and keep strength, easy on your joints.`);
+      paras.push(`${range} reps with a moderate weight: enough effort to build and keep strength, easy on your joints.`);
     } else if (item.repHigh >= 15 && EX[item.exId].kind === 'i') {
-      paras.push(`${item.repLow}–${item.repHigh} reps suits smaller exercises. Lighter weights build just as much muscle as heavy ones when the set is hard, and they're kinder to joints.`);
+      paras.push(`${range} reps suits smaller exercises. Lighter weights build just as much muscle as heavy ones when the set is hard, and they're kinder to joints.`);
     } else {
-      paras.push(`${item.repLow}–${item.repHigh} reps builds muscle and strength together. Light and heavy weights both build muscle, as long as the set is hard.`);
+      paras.push(`${range} reps builds muscle and strength together. Light and heavy weights both build muscle, as long as the set is hard.`);
     }
     paras.push(`${item.sets} sets: each muscle needs a handful of hard sets every week. More sets help up to a point, then the extra gain shrinks.`);
     const side = EX[item.exId].each;
@@ -90,7 +92,7 @@ export const CARDS = {
     if (wl) paras.push(wl);
     paras.push('How hard? Stop when you have about 1–3 good reps left in the tank. Going all the way to failure adds little or no extra muscle, and it costs more fatigue.');
     if (goal === 'fatloss') paras.push('While losing fat, keep lifting with hard sets: your strength can keep climbing even while you eat less.');
-    return { title: `Why ${item.sets} × ${item.repLow}–${item.repHigh}?`, paras, refs: item.role === 'main' ? ['loads', 'doseResponse', 'failure'] : ['doseResponse', 'loads', 'failure'] };
+    return { title: `Why ${item.sets} × ${range}?`, paras, refs: item.role === 'main' ? ['loads', 'doseResponse', 'failure'] : ['doseResponse', 'loads', 'failure'] };
   },
 
   progression: () => ({

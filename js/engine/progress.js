@@ -1,6 +1,6 @@
 // Progress math: best sets, "go up" suggestions, trends, stalls, weekly streaks.
 // A workout: { id, date (ISO), dayIdx, dayName, entries: [{ exId, weight, reps: [n,...], repLow, repHigh, sets }] }
-import { EX, EMPTY_BAR, TOUGH } from '../data/exercises.js';
+import { EX, EMPTY_BAR, TOUGH, isRounds, roundsText, rangeText } from '../data/exercises.js';
 import { easierVersion, harderVersion } from './program.js';
 
 const DAY_MS = 86400000;
@@ -21,8 +21,12 @@ const isHelp = (exId) => !!EX[exId]?.assist;
 const BODY_BASE = 100;
 const isBody = (exId) => EX[exId]?.load === 'bw' && !EX[exId]?.pack;
 
+// Hard sets in a saved exercise. Every round on the heavy bag counts as one.
+export const setsDone = (e) => (isRounds(e.exId) ? (e.reps || []).reduce((n, r) => n + (r > 0 ? r : 0), 0) : (e.reps || []).filter((r) => r > 0).length);
+
 export function bestSet(entry) {
   let best = null;
+  if (isRounds(entry.exId)) { const n = setsDone(entry); return n ? { weight: 0, reps: n, rounds: true, score: n } : null; }
   if (isHelp(entry.exId)) {
     const w = entry.weight || 0, r = Math.max(0, ...(entry.reps || []));
     return r ? { weight: w, reps: r, help: true, score: Math.max(10, HELP_BASE - w) * (1 + r / 30) } : null;
@@ -37,6 +41,7 @@ export function bestSet(entry) {
 
 export function fmtSet(s) {
   if (!s) return '';
+  if (s.rounds) return roundsText(s.reps);
   if (s.help) return s.weight ? `${fmtW(s.weight)} lb help × ${s.reps}` : `no help × ${s.reps}`;
   return s.weight ? `${fmtW(s.weight)} × ${s.reps}` : `${s.reps} reps`;
 }
@@ -92,22 +97,28 @@ function roundTo(w, inc) {
 export function suggestion(item, workouts, profile = {}, now = new Date(), today = []) {
   const ex = EX[item.exId];
   const last = lastEntry(item.exId, workouts);
-  const lo = item.repLow, hi = item.repHigh;
+  if (isRounds(item.exId)) {
+    const n = last && setsDone(last);
+    return n ? { weight: null, kind: 'rounds', rounds: n, text: `You did ${roundsText(n)} last time. Match it, or add one when it feels good.` }
+      : { weight: null, kind: 'rounds', text: 'Do your rounds, then type how many you did. Each round counts as one set.' };
+  }
+  const lo = item.repLow, hi = item.repHigh, range = rangeText(lo, hi);
+  const low = lo === hi ? Math.max(1, lo - 2) : lo; // one number instead of a range: a rep or two under it is fine, not "too heavy"
   const on = ex.each ? ` on each ${ex.each}` : '', type = ex.each ? ` Type the reps for one ${ex.each}.` : '';
   if (!last) {
-    if (ex.pack) return { weight: null, kind: 'first', text: `First time: fill a backpack with books or water bottles until ${lo}–${hi} reps is hard. If you can weigh it, type its weight.` };
-    if (ex.assist) return { weight: null, kind: 'first', text: `First time: pick enough help to do ${lo}–${hi} reps, stopping 1–3 reps before you can't do another. More weight on this machine means more help.` };
-    if (ex.load === 'band') return { weight: null, kind: 'first', text: `First time: pick a band you could do ${lo}–${hi} reps with${on}, stopping 1–3 reps before you can't do another.${type}` };
+    if (ex.pack) return { weight: null, kind: 'first', text: `First time: fill a backpack with books or water bottles until ${range} reps is hard. If you can weigh it, type its weight.` };
+    if (ex.assist) return { weight: null, kind: 'first', text: `First time: pick enough help to do ${range} reps, stopping 1–3 reps before you can't do another. More weight on this machine means more help.` };
+    if (ex.load === 'band') return { weight: null, kind: 'first', text: `First time: pick a band you could do ${range} reps with${on}, stopping 1–3 reps before you can't do another.${type}` };
     if (ex.load === 'bw') {
       const to = TOUGH.has(ex.id) ? easierVersion(ex.id, profile, today) : null;
-      return { weight: null, kind: 'first', text: `First time: aim for ${lo}–${hi} reps${on}, stopping 1–3 reps before you can't do another.${type}${to ? ` Can't do ${lo}? Start with an easier version.` : ''}`, to };
+      return { weight: null, kind: 'first', text: `First time: aim for ${range} reps${on}, stopping 1–3 reps before you can't do another.${type}${to ? ` Can't do ${lo}? Start with an easier version.` : ''}`, to };
     }
-    return { weight: null, kind: 'first', text: `First time: pick a weight you could do ${lo}–${hi} reps with${on}, stopping 1–3 reps before you can't do another.${type}` };
+    return { weight: null, kind: 'first', text: `First time: pick a weight you could do ${range} reps with${on}, stopping 1–3 reps before you can't do another.${type}` };
   }
   const reps = (last.reps || []).filter((r) => r > 0);
   const w = last.weight || 0;
   const allTop = reps.length >= (last.sets || item.sets) && reps.every((r) => r >= hi);
-  const tooFew = reps.length > 0 && reps.every((r) => r < lo);
+  const tooFew = reps.length > 0 && reps.every((r) => r < low);
 
   // 3 weeks or more since this lift: start lighter. 10% less, 20% from 6 weeks, 30% from 12 weeks.
   const weeksOff = Math.floor((now - new Date(last.date)) / (7 * DAY_MS));
@@ -126,7 +137,7 @@ export function suggestion(item, workouts, profile = {}, now = new Date(), today
       const less = Math.max(0, w - 10);
       return { weight: less, kind: 'up', text: `Ready for harder: try ${less ? `${fmtW(less)} lb of help` : 'it with no help (type 0)'}. Less help means you lift more yourself.` };
     }
-    if (tooFew) return { weight: w + 10, kind: 'down', text: `Last time was under ${lo} reps on every set. Try ${fmtW(w + 10)} lb of help and work back down.` };
+    if (tooFew) return { weight: w + 10, kind: 'down', text: `Last time was under ${low} reps on every set. Try ${fmtW(w + 10)} lb of help and work back down.` };
     return { weight: w, kind: 'same', text: `Same help, aim to beat last time's reps. Use less help when every set hits ${hi}.` };
   }
 
@@ -139,7 +150,7 @@ export function suggestion(item, workouts, profile = {}, now = new Date(), today
       const to = harderVersion(ex.id, profile, today), add = ex.kind === 'c' ? 'wear a loaded backpack or hold a weight' : 'hold a weight';
       return { weight: null, kind: 'bw-up', text: `You hit ${hi}+ on every set. Ready for harder: ${to ? 'switch to a tougher version, or ' : ''}${add} and type how heavy it is.`, to };
     }
-    const { next, reps: need, small } = nextUp(ex, w, lo, hi, entriesFor(ex.id, workouts), reps);
+    const { next, reps: need, small } = nextUp(ex, w, low, hi, entriesFor(ex.id, workouts), reps);
     const max = Number(profile.dumbbellMax) || 0;
     if (ex.load === 'db' && max && next > max) {
       return { weight: w, kind: 'maxed', text: `You've outgrown the heaviest dumbbells. Keep ${fmtW(w)} and add reps, or 🔁 Swap to a harder exercise.` };
@@ -151,7 +162,7 @@ export function suggestion(item, workouts, profile = {}, now = new Date(), today
     return { weight: next, kind: 'up', small, text: small ? `Ready to go up: try ${fmtW(next)} lb if you can find it. If not, stay at ${fmtW(w)} lb and keep adding reps.` : `Ready to go up: try ${fmtW(next)} lb. Expect fewer reps at first, that's normal.` };
   }
   if (tooFew) {
-    const under = `Last time was under ${lo} reps on every set.`;
+    const under = `Last time was under ${low} reps on every set.`;
     if (ex.load === 'band') return { weight: null, kind: 'down', text: `${under} Use a lighter band, or stand closer to where it's tied.` };
     if (ex.pack && !w) return { weight: null, kind: 'down', text: `${under} Take some weight out of the backpack.` };
     const lower = w ? lighterThan(ex, w) : null;
@@ -163,14 +174,15 @@ export function suggestion(item, workouts, profile = {}, now = new Date(), today
   }
   if (ex.load === 'band') return { weight: null, kind: 'same', text: `Same band, aim to beat last time's reps. Go harder when every set hits ${hi}.` };
   if (isBody(ex.id) && !w) return { weight: null, kind: 'same', text: `Aim to beat last time's reps. Go harder when every set hits ${hi}.` };
-  return { weight: w || null, kind: 'same', text: `Same weight, aim to beat last time's reps. Go up when every set hits ${w ? nextUp(ex, w, lo, hi, entriesFor(ex.id, workouts), reps).reps : hi}.` };
+  return { weight: w || null, kind: 'same', text: `Same weight, aim to beat last time's reps. Go up when every set hits ${w ? nextUp(ex, w, low, hi, entriesFor(ex.id, workouts), reps).reps : hi}.` };
 }
 
 // The tip in a few words, for the workout card. The full reason (suggestion().text) is behind the cloud face.
 export function shortTip(item, sug, workouts) {
-  const ex = EX[item.exId], last = lastEntry(item.exId, workouts), w = last?.weight || 0, to = sug.weight, range = `${item.repLow}–${item.repHigh}`;
+  const ex = EX[item.exId], last = lastEntry(item.exId, workouts), w = last?.weight || 0, to = sug.weight, range = rangeText(item.repLow, item.repHigh);
   const lb = (n) => `${fmtW(n)} lb${ex.assist ? ' of help' : ''}`;
   switch (sug.kind) {
+    case 'rounds': return sug.rounds ? `Last time: ${roundsText(sug.rounds)}` : 'Type how many rounds you did';
     case 'first':
       if (ex.pack) return `Load a backpack until ${range} reps is hard`;
       if (ex.assist) return `Pick enough help to do ${range} reps`;
@@ -203,10 +215,11 @@ export function history(exId, workouts) {
 // Strength over time for one lift: one number per session that counts both weight and reps (estimated one-rep max).
 // Bodyweight and band lifts use reps, unless weight was added in at least 2 sessions; then only those sessions count,
 // so pounds and plain reps never share a line. Assisted machines chart the help itself, where lower is better.
-// Returns { unit: 'lb' | 'reps' | 'help', points: [{ date, y }] }.
+// Returns { unit: 'lb' | 'reps' | 'help' | 'rounds', points: [{ date, y }] }.
 export function strengthLine(exId, workouts) {
   const h = history(exId, workouts), load = EX[exId]?.load;
   if (isHelp(exId)) return { unit: 'help', points: h.map((x) => ({ date: x.date, y: x.best.weight })) };
+  if (isRounds(exId)) return { unit: 'rounds', points: h.map((x) => ({ date: x.date, y: x.best.reps })) };
   const heavy = h.filter((x) => x.best.weight > 0);
   const byReps = (load === 'bw' || load === 'band' || !heavy.length) && heavy.length < 2;
   if (byReps) return { unit: 'reps', points: h.filter((x) => !x.best.weight || heavy.length === h.length).map((x) => ({ date: x.date, y: x.best.reps })) };
@@ -218,6 +231,7 @@ export function strengthLine(exId, workouts) {
 export function totalLifted(workouts) {
   let lb = 0, reps = 0;
   for (const w of workouts) for (const e of w.entries || []) {
+    if (isRounds(e.exId)) continue; // rounds are neither reps nor pounds
     const r = (e.reps || []).reduce((a, b) => a + (b || 0), 0);
     reps += r;
     if (!isHelp(e.exId)) lb += r * (e.weight || 0) * (EX[e.exId]?.load === 'db' && !EX[e.exId].one ? 2 : 1);
@@ -232,6 +246,7 @@ export function change(exId, workouts) {
   if (h.length < 2) return { text: 'new', dir: 0 };
   const a = h[h.length - 2].best, b = h[h.length - 1].best;
   const dw = b.weight - a.weight, dr = b.reps - a.reps;
+  if (b.rounds) return dr ? { text: `${dr > 0 ? '+' : '−'}${roundsText(Math.abs(dr))}`, dir: dr > 0 ? 1 : 0 } : { text: 'same', dir: 0 }; // a shorter bag session isn't a loss
   const back = new Date(h[h.length - 1].date) - new Date(h[h.length - 2].date) >= BREAK_WEEKS * 7 * DAY_MS; // lighter after a break is the plan, not a loss
   if (b.help && dw) return { text: `${dw > 0 ? '+' : '−'}${fmtW(Math.abs(dw))} lb`, dir: dw < 0 ? 1 : back ? 0 : -1 };
   const lb = (n) => `${n > 0 ? '+' : '−'}${fmtW(Math.abs(n))} lb`;
@@ -250,6 +265,7 @@ export function allTimeBest(exId, workouts) {
 // Stuck = no new best in the last 3 weeks while training it at least 3 times in that window.
 // After a break only the sessions since coming back count, because those start lighter on purpose.
 export function isStalled(exId, workouts, now = new Date()) {
+  if (isRounds(exId)) return false;
   const all = history(exId, workouts);
   const gap = all.findLastIndex((x, i) => i > 0 && new Date(x.date) - new Date(all[i - 1].date) >= BREAK_WEEKS * 7 * DAY_MS);
   const h = gap > 0 ? all.slice(gap) : all;

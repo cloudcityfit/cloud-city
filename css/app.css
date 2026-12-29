@@ -151,6 +151,7 @@ input.field:focus, .log input:focus { outline: 2px solid var(--accent); outline-
 .log .cell { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; max-width: 64px; }
 .log .cell.weight { flex: 1.5 1 0; max-width: 104px; margin-left: 4px; }
 .log .cell label { font-size: 12px; color: var(--muted); }
+.log .cell.rounds { max-width: 104px; } /* one box, for the heavy bag */
 .log input { width: 100%; height: 58px; border-radius: 14px; border: 1px solid transparent; background: var(--surface-2);
   text-align: center; font-family: var(--display); font-size: 30px; font-weight: 700; padding: 0; }
 .log input::placeholder { color: var(--hint); font-weight: 700; opacity: 1; } /* what you did last time, in gray */
@@ -274,12 +275,12 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
 
 /* ---------- Opening animation ----------
    Blue cloud sky (Rico's art, img/sky.webp, used as is: no mirroring or tiling) fills the height and pans right to left,
-   the black cloud pops in, the cloud man bounces in and flexes, sparkles pop, CLOUD CITY drops in under him. About 3.5 s (Rico); a tap skips it.
+   the black cloud pops in, the cloud man bounces in and flexes, sparkles pop, CLOUD CITY drops in under him. About 2.6 s (Rico, 2026-12-29: 25% faster than the old 3.5 s, every step scaled the same); a tap skips it.
    Built to stay smooth on phones: nothing starts until every picture is loaded and decoded (js adds .go), only transform and
    opacity move, and there are no filters, masks or vector art in it. */
 #intro { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #0b3270; display: grid; place-items: center; }
 #intro:not(.go) .intro-sky, #intro:not(.go) .intro-hero { visibility: hidden; }
-#intro.go { animation: introOut .5s ease-in 3s forwards; }
+#intro.go { animation: introOut .375s ease-in 2.25s forwards; }
 #intro.skip, #intro.go.skip { animation: introOut .2s ease-in forwards; }
 /* Light wash over the sky so the black lettering reads (Rico): a little lighter overall, a bit more behind CLOUD CITY.
    A still overlay, so it costs the phone nothing while the sky moves. */
@@ -288,7 +289,7 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
     rgba(226, 236, 255, .4); }
 .intro-sky { position: absolute; top: 0; bottom: 0; left: 0; width: max(calc(100vh * 300 / 446), calc(100vw + 12vh)); will-change: transform;
   background: #0b3270 url(../img/sky.webp) center / cover no-repeat; }
-#intro.go .intro-sky { animation: skyIn .6s ease-out both, skyScroll 3.6s cubic-bezier(.25, .5, .5, 1) both; }
+#intro.go .intro-sky { animation: skyIn .45s ease-out both, skyScroll 2.7s cubic-bezier(.25, .5, .5, 1) both; }
 .intro-hero { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; }
 /* The cloud man on his own (Rico dropped the black cloud): img/cloudman-glow.webp is the cut-out man with a soft dark
    navy shadow baked in (design/make-man-glow.ps1) so he pops on the light sky without a CSS filter. */
@@ -300,10 +301,10 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
   clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
 /* CLOUD CITY lettering: flat black, exactly like Rico's art. No gold, outline or shadow. */
 .intro-title { display: block; margin-top: 18px; width: min(calc(100vw - 8px), 500px); height: auto; will-change: transform, opacity; }
-#intro.go .intro-man { animation: manIn .6s cubic-bezier(.34, 1.56, .64, 1) .45s both; }
-#intro.go .intro-title { animation: titleIn .55s cubic-bezier(.2, .8, .3, 1) .95s both; }
-#intro.go .intro-man img { animation: flexPump .5s ease-in-out 1.45s both; }
-#intro.go .intro-sparks i { animation: spark .85s ease-out 1.5s both; }
+#intro.go .intro-man { animation: manIn .45s cubic-bezier(.34, 1.56, .64, 1) .3375s both; }
+#intro.go .intro-title { animation: titleIn .4125s cubic-bezier(.2, .8, .3, 1) .7125s both; }
+#intro.go .intro-man img { animation: flexPump .375s ease-in-out 1.0875s both; }
+#intro.go .intro-sparks i { animation: spark .6375s ease-out 1.125s both; }
 @keyframes introOut { to { opacity: 0; transform: scale(1.04); visibility: hidden; pointer-events: none; } }
 @keyframes skyIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes skyScroll { from { transform: translateX(0); } to { transform: translateX(calc(100vw - 100%)); } }
@@ -315,7 +316,7 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
   100% { opacity: 0; transform: rotate(var(--a)) translateY(min(-46vw, -200px)) scale(0); } }
 @keyframes titleIn { from { opacity: 0; transform: translateY(18px) scale(1.25); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  #intro.go { animation-delay: 1.5s; }
+  #intro.go { animation-delay: 1.125s; }
   #intro.go .intro-sky, #intro.go .intro-ring, #intro.go .intro-man, #intro.go .intro-title { animation: skyIn .3s ease-out both; }
   #intro.go .intro-man img, #intro.go .intro-sparks i { animation: none; }
 }
@@ -334,6 +335,9 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
 .btn.dashed { color: var(--text); font-size: 14px; }
 .keep-switch { margin-top: 12px; }
 .keep-switch .choice { flex: 1; min-height: 44px; }
+.opt.own-first { margin-top: 14px; border: 1px solid var(--accent); }
+.own-nums { gap: 10px; align-items: flex-end; }
+.own-nums .field { min-width: 0; padding: 0 12px; }
 .pick-group { margin-top: 18px; font-family: var(--display); font-size: 21px; font-weight: 700; }
 .rlist { margin-top: 12px; }
 .rrow { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 10px 8px 4px; margin-top: 8px; border-radius: 12px;
@@ -527,6 +531,15 @@ ol.home-steps { margin-top: 0; gap: 12px; line-height: 1.45; }
 .clouds i.on { background: var(--accent); }
 .week-streak { flex: none; white-space: nowrap; }
 .week-note { margin: 0 2px 12px; }
+.week-btns { gap: 10px; margin: 0 0 14px; }
+.week-btns .btn { min-width: 0; padding: 0 8px; }
+.one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Change this week */
+.week-pick { justify-content: center; gap: 22px; margin: 24px 0 14px; }
+.week-pick + .clouds { justify-content: center; }
+.week-num { font-size: 54px; font-weight: 800; line-height: 1; }
+.week-step { width: 58px; min-height: 58px; padding: 0; font-size: 28px; }
+.week-step:disabled { opacity: 0.35; }
 .week-note + .card, .rest-card + .hero { margin-top: 0; }
 .rest-card + .hero { margin-top: 14px; }
 .hero { display: flex; flex-direction: column; min-height: 250px; position: relative; overflow: hidden; background: linear-gradient(160deg, #282828, #151515 65%); }
