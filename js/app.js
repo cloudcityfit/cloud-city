@@ -7,7 +7,7 @@ import { cloudRush, prepareClouds } from './clouds.js';
 import { HELPER_URL, callHelper, joinCrew, syncCrew, syncAgain, cheer, leaveCrew, myPoints, missedWeek, pointsFrom, plannedDays, fullDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
 import {
   suggestion, shortTip, lastEntry, history, change, allTimeBest, bestSet, setsDone, fmtSet, fmtW, isStalled, newBests, weekly, programWeek, weeksAway, oddNumbers,
-  improvementThisWeek, weekKey, strengthLine, totalLifted, workoutMinutes, minutesTrained, gymMinutes,
+  improvementThisWeek, weekKey, strengthLine, totalLifted, funTotal, workoutMinutes, minutesTrained, gymMinutes,
 } from './engine/progress.js';
 import { PTS, countsAsWorkout, streakRisk, leastFor } from './engine/points.js';
 import { validBackup, compareBackup, mergeBackup } from './engine/restore.js';
@@ -1066,15 +1066,16 @@ function renderSetup() {
     const input = h('input', { class: 'field', placeholder: 'Your first name', 'aria-label': 'Your first name', value: d.name, autocomplete: 'given-name', maxlength: 30,
       oninput: (e) => { d.name = e.target.value; btn.disabled = !d.name.trim(); },
       onkeydown: (e) => { if (e.key === 'Enter' && d.name.trim()) next(); } });
-    const btn = h('button', { class: 'btn primary block', disabled: !d.name.trim(), onclick: next }, s.editing ? 'Next' : "Let's go");
+    const btn = h('button', { class: 'btn primary block', disabled: !d.name.trim(), onclick: next }, s.editing ? 'Next' : "Let's go"), file = backupInput();
     body = [
       topbar(null, s.editing ? back : null),
-      h('img', { class: 'mascot', src: 'img/cloudman-flex.webp', alt: 'Cloud City mascot flexing', style: 'max-width:62%;margin:8px auto 18px' }),
+      h('img', { class: 'mascot', src: 'img/cloudman-flex.webp', alt: 'Cloud City mascot flexing', style: 'max-width:min(62%, max(90px, calc(100vh - 440px)));margin:8px auto 18px' }),
       h('h1', { class: 'center' }, s.editing ? 'Change your setup' : 'Welcome to Cloud City'),
       h('p', { class: 'muted center', style: 'margin:8px 0 22px' }, s.editing ? store.program?.own ? 'Your own workouts stay unless you pick a ready-made plan.' : 'Changing your setup builds a fresh 8-week plan. Your history stays.' : 'A few quick taps and you\'re ready to lift.'),
       s.editing && store.workouts.length ? h('div', { class: 'card row between', style: 'margin-bottom:18px' }, h('span', { class: 'small muted' }, 'Only the equipment changed? Keep your plan.'),
         h('button', { class: 'btn small', style: 'white-space:nowrap;flex:none', onclick: () => { setupState = null; go('#/equipment'); } }, 'My equipment')) : null,
       h('label', { class: 'small muted' }, "What's your name?"), h('div', { style: 'margin-top:8px' }, input),
+      s.editing ? null : h('div', { class: 'center', style: 'margin-top:16px' }, h('button', { class: 'linkbtn', onclick: () => file.click() }, 'I already have a backup'), file),
       h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, btn)),
     ];
   } else if (at === 'gym') {
@@ -1312,7 +1313,7 @@ async function saveBackup() {
   let shared = false; // if the share screen won't open, download the file instead
   if (touch && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: 'Cloud City backup' }); shared = true; }
-    catch (e) { if (e.name === 'AbortError') { store.lastBackup = prev; return; } }
+    catch (e) { if (e.name === 'AbortError') { store.lastBackup = prev; return false; } }
   }
   if (!shared) {
     const a = h('a', { href: URL.createObjectURL(file), download: name });
@@ -1320,6 +1321,7 @@ async function saveBackup() {
   }
   store.backupSnoozeUntil = null;
   toast('Backup saved'); render();
+  return true;
 }
 
 // Emails the backup file through the crew helper, so it needs the crew code. The first time it asks for the address.
@@ -1436,7 +1438,7 @@ function installCard() {
     has ? h('ol', { class: 'small steps' },
       h('li', {}, 'Tap ', h('b', {}, 'Save backup'), ' below.'),
       h('li', {}, 'Tap the Share button (square with an arrow), then ', h('b', {}, 'Add to Home Screen'), '.'),
-      h('li', {}, 'Open Cloud City from your home screen, go to ', h('b', {}, 'Me'), ', open ', h('b', {}, 'Backup'), ' and tap ', h('b', {}, 'Restore backup'), '.'))
+      h('li', {}, 'Open Cloud City from your home screen and tap ', h('b', {}, 'I already have a backup'), '.'))
       : h('p', { class: 'small', style: 'margin-top:8px' }, 'Tap the Share button (square with an arrow), then ', h('b', {}, 'Add to Home Screen'), ', and use Cloud City from there.'),
     h('div', { class: 'row', style: 'margin-top:10px' },
       has ? h('button', { class: 'btn small primary', onclick: () => saveBackup() }, 'Save backup') : null,
@@ -1695,6 +1697,20 @@ function askOdd(odd, onRight, cardOf) {
       box.classList.add('error'); box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.focus(); box.select();
     } }, 'Fix it'),
     h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); onRight(); } }, odd.length === 1 ? "Yes, that's right" : "Yes, they're right"));
+}
+
+// A workout added or moved to a day more than a year back is most likely a wrong year.
+const yearsAgo = (day) => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return day < dayStr(d); };
+function askDate(day, onRight) {
+  const [y, m, d] = day.split('-').map(Number), at = new Date(2000, m - 1, d); at.setFullYear(y);
+  const close = openSheet({ closeLabel: null }, h('h2', {}, `${at.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}?`),
+    h('p', { style: 'margin-top:12px' }, "That's more than a year ago. Is that the right day?"),
+    h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => {
+      close();
+      const box = document.querySelector('#app input[type="date"]');
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.focus();
+    } }, 'Fix the date'),
+    h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); onRight(); } }, "Yes, that's right"));
 }
 
 // Weight boxes: digits and one dot. Some phone keypads only have a comma, so 62,5 counts as 62.5.
@@ -2155,10 +2171,11 @@ function sparkline(points, flip) {
 // The big number on top: pounds lifted since day one, or reps for someone who has only used bodyweight.
 function totalCard(workouts) {
   const all = totalLifted(workouts), wk = totalLifted(workouts.filter((w) => weekKey(w.date) === weekKey(new Date())));
-  const k = all.lb ? 'lb' : 'reps';
+  const k = all.lb ? 'lb' : 'reps', fun = funTotal(all.lb);
   return h('div', { class: 'total' },
     h('div', { class: 'big-num' }, all[k].toLocaleString(), h('span', { class: 'unit' }, k === 'lb' ? ' lb' : ' reps')),
-    h('div', { class: 'small muted' }, `${k === 'lb' ? 'lifted' : 'done'} in ${plural(workouts.length, 'workout')} · ${wk[k] ? `${wk[k].toLocaleString()} this week` : 'nothing yet this week'}`));
+    h('div', { class: 'small muted' }, `${k === 'lb' ? 'lifted' : 'done'} in ${plural(workouts.length, 'workout')} · ${wk[k] ? `${wk[k].toLocaleString()} this week` : 'nothing yet this week'}`),
+    fun ? h('div', { class: 'total-fun' }, h('span', { 'aria-hidden': 'true' }, fun.pic + ' '), `That is about ${fun.count.toLocaleString()} ${fun.name}`) : null);
 }
 
 function changeTag(exId, workouts) {
@@ -2396,6 +2413,7 @@ function renderEdit(param) {
     }
     if (halfDone != null) return askReps(document.getElementById('ed-' + halfDone), ed.items[halfDone].exId);
     if (!entries.length) return toast('Type your reps or rounds for at least one exercise');
+    if (ed.date !== ed.dateOk && (!old || ed.date !== dayStr(old.date)) && yearsAgo(ed.date)) return askDate(ed.date, () => { ed.dateOk = ed.date; save(checked); });
     const odd = checked === true ? [] : oddNumbers(entries, store.workouts.filter((w) => w.id !== ed.id), old);
     if (odd.length) return askOdd(odd, () => save(true), (o) => document.querySelector(`#ed-${ed.items.findIndex((x) => x.exId === o.exId)}`));
     let date = old?.date;
@@ -2510,16 +2528,38 @@ function renderCrewJoin() {
   ], { tabs: 'crew' });
 }
 
+// Your own point for Respect shows right away instead of after the next update. The next update replaces it with the crew's count, so it is never added twice.
+// Returns what was added to your row; null when only the crew helper knows (past the 10 a week, or Respect taken back that may be from an earlier week).
+function respectPoint(feed, w, on) {
+  const p = feed.points, row = p && p.week === weekKey(new Date()) && p.now.find((r) => r.member === store.crewMember.id);
+  if (!row) return null;
+  if (on && row.social >= PTS.socialMax) return 0;
+  if (!on && (weekKey(w.date) !== p.week || row.social >= PTS.socialMax || row.social < PTS.cheer)) return null;
+  const add = on ? PTS.cheer : -PTS.cheer;
+  addPoints(feed, add);
+  return add;
+}
+function addPoints(feed, add) {
+  for (const r of [feed.points.now, feed.points.members].map((l) => l.find((x) => (x.member || x.id) === store.crewMember.id))) {
+    if (!r) continue;
+    if ('lifetime' in r) r.lifetime += add; else { r.social += add; r.pts += add; }
+  }
+}
+
 function doCheer(w, on, ev) {
   if (!store.crewMember || !store.crewFeed) return redrawCrew(); // signed out of the crew in the meantime
   const feed = store.crewFeed, me = store.crewMember.id;
   feed.cheers = feed.cheers.filter((c) => !(c.workout_member === w.member && c.workout === w.id && c.member === me));
   if (on) feed.cheers.push({ workout_member: w.member, workout: w.id, member: me });
+  const add = respectPoint(feed, w, on), from = feed.at, busy = crewStatus === 'loading';
   store.crewFeed = feed;
   const at = ev.currentTarget.getBoundingClientRect(); // a keyboard tap has no spot of its own
   if (on) { cloudBurst(ev.detail ? ev.clientX : at.x + at.width / 2, ev.detail ? ev.clientY : at.y + at.height / 2); navigator.vibrate?.(10); }
   renderCrew();
-  cheer(w, on).then(redrawCrew,
+  cheer(w, on).then(() => {
+    redrawCrew();
+    if (add == null || busy || store.crewFeed?.at !== from) syncAgain().then(redrawCrew, () => {}); // an update from before this tap doesn't know about it yet
+  },
     (e) => {
       if (!store.crewMember) return redrawCrew(); // their spot moved to another phone: the screen says so
       // Not sent: put the button back the way it was, or it would look sent until the next update.
@@ -2527,6 +2567,7 @@ function doCheer(w, on, ev) {
       if (f && mine) {
         f.cheers = f.cheers.filter((c) => !(c.workout_member === w.member && c.workout === w.id && c.member === mine));
         if (!on) f.cheers.push({ workout_member: w.member, workout: w.id, member: mine });
+        if (add && f.at === from) addPoints(f, -add);
         store.crewFeed = f;
         if (location.hash.startsWith('#/crew')) renderCrew();
       }
@@ -2993,6 +3034,13 @@ function customize() {
     h('div', { class: 'cust-save' }, h('button', { class: 'btn primary block', onclick: save }, 'Save')));
 }
 
+// The hidden file box behind every Restore button.
+const backupInput = () => h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onchange: async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const b = await f.text().then(JSON.parse).catch(() => null);
+  if (validBackup(b)) restoreSheet(b.data); else toast('That file is not a Cloud City backup');
+} });
+
 // Shows what is in the file and on the phone, then puts the two together. Nothing on the phone is erased.
 function restoreSheet(file) {
   const phone = store.exportAll().data, c = compareBackup(phone, file);
@@ -3010,7 +3058,8 @@ function restoreSheet(file) {
       try { store.replaceAll(mergeBackup(phone, file, keep)); }
       catch { close(); toast("Couldn't restore it. This phone may be out of space."); return; }
       registerCustom([...before.map((x) => ({ ...x, hidden: true })), ...store.customEx]); applyNames(store.exNames); setupState = null;
-      close(); toast('Backup restored'); render(); crewRefresh(true);
+      sessionStorage.removeItem('cc:setup'); close(); toast('Backup restored');
+      nav(() => { if (location.hash.startsWith('#/setup')) window.history.replaceState(null, '', '#/today'); render(); crewRefresh(true); }); // from the first setup screen: setup is done
     } }, 'Restore'));
 }
 
@@ -3023,13 +3072,22 @@ const backupWay = (pic, name, what, how, ...btn) => h('div', { class: 'way' }, h
   h('p', { class: 'small muted' }, h('b', {}, 'How it works: '), how), ...btn);
 const weekBar = (week) => h('span', { class: 'week-bar', 'aria-hidden': 'true' }, Array.from({ length: 8 }, (_, i) => h('i', { class: i < week ? 'on' : null })));
 
+// "Erase everything" on Me. Offers a backup first; after saving one it asks again.
+function eraseSheet(saved = false) {
+  const n = store.workouts.length;
+  const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, saved ? 'Backup saved. Erase now?' : 'Save a backup first?'),
+    h('p', { style: 'margin-top:12px' }, `This erases ${n ? `${n === 1 ? 'your workout' : `all ${n} workouts`}, your plan and your notes` : 'your plan and settings'} from this phone. It can't be undone.`),
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, saved ? 'Make sure the file is somewhere off this phone, like your email or Google Drive.' : 'With a backup you can get everything back later.'),
+    saved ? null : h('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: async () => { if (await saveBackup()) eraseSheet(true); } }, 'Save backup'),
+    h('button', { class: 'btn block', style: `margin-top:${saved ? 20 : 10}px;color:var(--down)`, onclick: () => {
+      if (!confirm('Really erase everything? This cannot be undone.')) return;
+      close(); store.resetAll(); applyNames(); setupState = null; go('#/setup');
+    } }, 'Erase everything'));
+}
+
 function renderMe() {
   const p = store.profile, week = programWeek(store.program, store.workouts), own = !!store.program.own;
-  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onchange: async (e) => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const b = await f.text().then(JSON.parse).catch(() => null);
-    if (validBackup(b)) restoreSheet(b.data); else toast('That file is not a Cloud City backup');
-  } });
+  const fileInput = backupInput();
   mount([
     topbar('Me'),
     h('div', { class: 'card me-top' }, gymScene(store.gym),
@@ -3083,7 +3141,7 @@ function renderMe() {
         [h('button', { class: 'btn small block', onclick: () => fileInput.click() }, 'Restore backup'), fileInput]),
       drop('data', 'Where your data is', h('p', { class: 'small muted' }, 'Everything is saved on this phone. Cloud Crew only gets short summaries of your workouts, never your weights. Your full history only leaves this phone in a backup you email or save.')))),
     h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
-      if (confirm('Erase everything on this phone and start over?') && confirm('Really erase all workouts and history? This cannot be undone.')) { store.resetAll(); applyNames(); setupState = null; go('#/setup'); }
+      eraseSheet();
     } }, 'Erase everything and start over')),
     h('p', { class: 'center tiny muted', style: 'margin-top:8px' }, 'Cloud City v1.0 · made for the crew'),
   ], { tabs: 'me' });

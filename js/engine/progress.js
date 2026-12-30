@@ -239,6 +239,13 @@ export function totalLifted(workouts) {
   return { lb: Math.round(lb), reps };
 }
 
+// The total as something you can picture. Rough weights in lb: a grizzly bear 500, a grand piano 1,000, a car 4,000, an elephant 12,000, a blue whale 300,000.
+const FUN = [[600000, 300000, 'blue whales', '🐋'], [24000, 12000, 'elephants', '🐘'], [12000, 4000, 'cars', '🚗'], [5000, 1000, 'grand pianos', '🎹'], [1000, 500, 'grizzly bears', '🐻']];
+export function funTotal(lb) {
+  const f = FUN.find(([from]) => lb >= from);
+  return f ? { count: Math.round(lb / f[1]), name: f[2], pic: f[3] } : null;
+}
+
 // What changed since the session before, in words: "+10 lb", "+2 reps", "same" or "new". dir: 1 better, -1 worse, 0 neither.
 // More weight always counts as better: the app itself says to go up and expect fewer reps at first.
 export function change(exId, workouts) {

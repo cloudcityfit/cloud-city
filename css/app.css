@@ -214,6 +214,7 @@ button.lift { width: 100%; background: none; border: 0; text-align: left; }
 .lifts { padding: 0 2px; }
 .spark { width: 72px; height: 30px; flex: none; }
 .big-num { font-family: var(--display); font-size: 64px; font-weight: 800; line-height: .95; }
+.total-fun { margin-top: 8px; font-weight: 600; }
 .big-num .unit { font-size: 30px; color: var(--muted); }
 .total { padding: 6px 2px 0; }
 .total .small { margin-top: 8px; }
