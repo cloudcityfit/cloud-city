@@ -533,6 +533,14 @@ ol.home-steps { margin-top: 0; gap: 12px; line-height: 1.45; }
 .week-note { margin: 0 2px 12px; }
 .week-btns { gap: 10px; margin: 0 0 14px; }
 .week-btns .btn { min-width: 0; padding: 0 8px; }
+.hero-btns { gap: 10px; margin-top: 10px; }
+.hero-btns .btn { min-width: 0; min-height: 44px; padding: 0 6px; background: #333; }
+.day-side { gap: 10px; flex: none; }
+.day-do, .day-now { min-width: 78px; text-align: center; font-size: 14px; font-weight: 700; color: var(--accent); }
+.day-do { min-height: 40px; margin: -6px 0; padding: 0 10px; border: 1px solid var(--accent); border-radius: 12px; background: none; font-family: inherit; cursor: pointer; }
+.switch-opt .tag { color: var(--accent); flex: none; }
+.switch-opt .day-n { color: var(--muted); margin-right: 8px; }
+.switch-opt:disabled { border: 1px solid var(--accent); opacity: 1; cursor: default; }
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Change this week */
 .week-pick { justify-content: center; gap: 22px; margin: 24px 0 14px; }

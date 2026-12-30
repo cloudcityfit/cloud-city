@@ -1,7 +1,7 @@
 // Cloud City — app screens.
 import { store, uid } from './store.js';
 import { EX, EXERCISES, EQUIPMENT, AVOID_AREAS, SLOTS, slotsFor, mainMuscle, videoUrl, repsLong, weightLabel, weightNote, EMPTY_BAR, registerCustom, applyNames, nameMatches, CUSTOM_GROUPS, CUSTOM_LOADS, isRounds, roundsText, noWeight, rangeText, planText, planLong } from './data/exercises.js';
-import { buildProgram, estimateMinutes, planMinutes, swapOptions, closeSwaps, swapItem, isAvailable, repRange, fixBodyweightReps, MUSCLE_NAMES, dayTitle, standardTitle, titleParts, cleanDayName, ownProgram, ownDay, START_ROUNDS } from './engine/program.js';
+import { nextTurn, buildProgram, estimateMinutes, planMinutes, swapOptions, closeSwaps, swapItem, isAvailable, repRange, fixBodyweightReps, MUSCLE_NAMES, dayTitle, standardTitle, titleParts, cleanDayName, ownProgram, ownDay, START_ROUNDS } from './engine/program.js';
 import { CARDS, REFS, EVIDENCE } from './data/science.js';
 import { cloudRush, prepareClouds } from './clouds.js';
 import { HELPER_URL, callHelper, joinCrew, syncCrew, syncAgain, cheer, leaveCrew, myPoints, missedWeek, pointsFrom, plannedDays, fullDays, changePlan, renameCrew, sendVoice, voiceUrl, deleteVoice } from './crew.js';
@@ -613,7 +613,7 @@ function switchProgram(next, keep = false) {
     store.pastPrograms = past.slice(0, 12);
   }
   changePlan(() => { store.program = next; });
-  store.nextDay = 0; store.draft = null;
+  store.nextDay = 0; store.draft = null; store.turn = null; store.pick = null;
 }
 
 function restoreProgram(p) {
@@ -1177,7 +1177,7 @@ function finishSetup() {
 }
 
 // ---------- plan overview ----------
-const dayCard = (p, di, info) => h('div', { class: 'card day-card' }, drop('day' + di, h('span', { class: 'row between grow' }, h('h3', {}, dayTitle(p.days, di)), h('span', { class: 'small muted' }, info)),
+const dayCard = (p, di, info, today = null) => h('div', { class: 'card day-card' }, drop('day' + di, h('span', { class: 'row between grow' }, h('h3', {}, dayTitle(p.days, di)), h('span', { class: 'row day-side' }, h('span', { class: 'small muted' }, info), today)),
   h('ul', { class: 'exlist' }, p.days[di].items.map((it, i) => exRow(it, { dayIdx: di, idx: i }))),
   h('div', { class: 'row', style: 'margin-top:10px;gap:10px' },
     h('button', { class: 'btn small grow', onclick: () => editPlanDay(di) }, '✎ Rename or edit'),
@@ -1210,7 +1210,8 @@ function renderPlan(isNew) {
   if (store.program.own) return renderOwnPlan(isNew);
   const p = store.program, profile = store.profile;
   const week = programWeek(p, store.workouts);
-  const goalName = GOALS.find((g) => g.id === p.goal)?.name, nextIdx = store.nextDay % p.days.length;
+  const goalName = GOALS.find((g) => g.id === p.goal)?.name, nextIdx = todayIdx();
+  const trained = !store.draft && store.workouts.some((w) => sameDay(w.date, new Date()) && countsAsWorkout(w));
   const fact = (name, value, why) => h('div', { class: 'row between fact' }, h('span', { class: 'small muted' }, name), h('b', { class: 'grow' }, value), whyButton([why], ctxFor(), 'sm'));
   if (lastView !== location.hash) p.days.forEach((_, i) => { delete openDrops['day' + i]; }); // arriving: only the next workout is open
   mount([
@@ -1227,7 +1228,10 @@ function renderPlan(isNew) {
     p.days.map((d, di) => {
       const key = 'day' + di;
       openDrops[key] ??= isNew || di === nextIdx;
-      return dayCard(p, di, `${estimateMinutes(d)} min`);
+      // One tap makes it today's workout, also when another one is already running. Not once they've trained today.
+      const now = store.draft ? store.draft.dayIdx : nextIdx;
+      return dayCard(p, di, `${estimateMinutes(d)} min`, isNew || trained ? null : di === now ? h('span', { class: 'day-now' }, 'Today')
+        : h('button', { class: 'day-do', 'aria-label': `Do ${dayTitle(p.days, di)} today`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); switchTo(di); } }, 'Do today'));
     }),
     isNew ? null : [pastRoutines(), h('div', { class: 'center', style: 'margin-top:22px' }, h('button', { class: 'linkbtn', onclick: startOwn }, 'Build my own workouts instead'))],
     isNew ? h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: leaveSetup }, "Let's lift"))) : null,
@@ -1403,7 +1407,7 @@ function renderToday() {
   const missed = missedWeek(), askMissed = missed && store.restPassNo !== missed.week;
   const done = !draft && workouts.some((w) => sameDay(w.date, new Date()) && countsAsWorkout(w)); // already trained today
   const own = !!program.own; // builds their own workouts: nothing is up next, they pick
-  const nextIdx = own ? 0 : store.nextDay % program.days.length;
+  const upIdx = own ? 0 : store.nextDay % program.days.length, nextIdx = own || done ? upIdx : todayIdx(), picked = nextIdx !== upIdx; // picked: switched for today
   const day = program.days[nextIdx];
   const week = programWeek(program, workouts), away = weeksAway(workouts);
 
@@ -1439,13 +1443,15 @@ function renderToday() {
     askMissed ? missedCard(missed) : null,
     warn ? streakCard(risk, pts) : null,
     own && !draft ? ownToday(program, done, wk.thisWeek >= wk.planned, risk, away) : done ? doneHero(title, day, wk.thisWeek >= wk.planned, risk, () => startWorkout(nextIdx)) : h('div', { class: 'card hero' }, h('img', { src: todayMascot(risk), alt: '' }),
-      h('div', { class: 'small muted' }, draft ? ['In progress', sameDay(draft.startedAt, new Date()) ? [' · ', clock(draft.startedAt)] : null] : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : 'Next up'),
+      h('div', { class: 'small muted' }, draft ? ['In progress', sameDay(draft.startedAt, new Date()) ? [' · ', clock(draft.startedAt)] : null] : picked ? `Your pick for today · Day ${nextIdx + 1}` : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : `Next up · Day ${nextIdx + 1} of ${program.days.length}`),
       heroTitle(titleParts(title)[0]),
       h('p', { class: 'small hero-sub' }, titleParts(title)[1] ? [titleParts(title)[1], h('br')] : null, `${draft && draft.dayIdx == null ? '' : `${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min · `}${plural((draft ? draft.items : day.items).length, 'exercise')}`),
       !draft && away >= 3 ? h('p', { class: 'small hero-note' }, 'Welcome back! Your weights start a little lighter.') : null,
+      !draft && picked ? h('p', { class: 'small hero-note' }, `${dayTitle(program.days, upIdx)} comes up next time.`) : null,
       draft && !sameDay(draft.startedAt, new Date()) ? h('p', { class: 'small hero-note' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
       h('button', { class: 'btn primary block', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
-      draft ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: cancelWorkout }, 'Cancel workout') : null),
+      h('div', { class: 'row hero-btns' }, canSwitch() ? h('button', { class: 'btn small grow', onclick: switchSheet }, 'Switch workout') : null,
+        draft ? h('button', { class: 'btn small grow', onclick: cancelWorkout }, 'Cancel workout') : null)),
     own && !draft ? null : h('ul', { class: 'exlist today-list' }, (draft ? draft.items : day.items).map((it, i) => exRow(it, draft ? {} : { dayIdx: nextIdx, idx: i }))),
     h('div', { class: 'row today-links' },
       own && !program.days.length ? null : h('button', { class: 'btn small grow', onclick: () => go('#/plan') }, own ? 'Edit my workouts' : `My plan · ${week > 8 ? 'finished' : `week ${week} of 8`}`)),
@@ -1522,6 +1528,53 @@ function cancelWorkout() {
     } }, 'Yes, cancel it'),
     h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => close() }, 'Keep going'));
 }
+
+// The workout Today shows: the one switched to for today, else the plan's next one.
+function todayIdx() {
+  const p = store.program, pick = store.pick, n = p.days.length;
+  return pick && pick.plan === p.createdAt && pick.date === dayStr(new Date()) && pick.dayIdx < n ? pick.dayIdx : store.nextDay % n;
+}
+// A plan workout was done: move on. One done out of turn leaves the plan's next one where it was, so it comes up next.
+function planMoved(dayIdx) {
+  const p = store.program;
+  store.pick = null;
+  if (p.own) { store.nextDay = 0; return; }
+  const n = p.days.length, next = store.nextDay % n, t = store.turn;
+  const r = nextTurn(next, t && t.plan === p.createdAt && t.next === next ? t.ahead : [], dayIdx, n);
+  store.nextDay = r.next; store.turn = { plan: p.createdAt, ...r };
+}
+
+// "Switch workout" on Today and "Do today" on My plan: another workout from the plan today, also when one is already running.
+const canSwitch = () => { const p = store.program, d = store.draft; return p.days.some((x, i) => x.items.length && i !== (d ? d.dayIdx : p.own ? -1 : todayIdx())); };
+// Does plan day i today instead. Nothing typed yet: at once. Typed numbers: asks first. close: the sheet it was tapped in.
+function switchTo(i, close = () => {}) {
+  const p = store.program, draft = store.draft, days = p.days;
+  const set = () => {
+    store.pick = p.own || i === store.nextDay % days.length ? null : { plan: p.createdAt, date: dayStr(new Date()), dayIdx: i };
+    close();
+    if (draft) {
+      removeMode = false;
+      store.draft = { dayIdx: i, startedAt: sameDay(draft.startedAt, new Date()) ? draft.startedAt : new Date().toISOString(), items: days[i].items.map(logItem) }; // same visit, so the clock runs on
+    }
+    go(draft ? '#/workout' : '#/today'); toast(`Switched to ${dayTitle(days, i)}`);
+  };
+  const typed = draft ? draft.items.filter((it) => it.reps.some((r) => r !== '')).length : 0;
+  if (!typed && !(draft && draft.dayIdx == null && draft.items.length)) return set();
+  close();
+  const shut = openSheet({ closeLabel: null }, h('h2', {}, `Switch to ${dayTitle(days, i)}?`),
+    h('p', { style: 'margin-top:10px' }, typed ? `The numbers you typed for ${plural(typed, 'exercise')} will be deleted. You can't get them back. To keep them, finish ${draftTitle(draft)} first.` : `The exercises you added to ${draftTitle(draft)} will be removed.`),
+    h('button', { class: 'btn danger block', style: 'margin-top:20px', onclick: () => { shut(); set(); } }, 'Yes, switch'),
+    h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => shut() }, 'Keep going'));
+}
+function switchSheet() {
+  const p = store.program, draft = store.draft, days = p.days, up = p.own ? -1 : store.nextDay % days.length, now = draft ? draft.dayIdx : p.own ? -1 : todayIdx();
+  const close = openSheet({ closeLabel: 'Close' }, h('h2', {}, 'Switch workout'),
+    h('p', { class: 'small muted', style: 'margin:6px 0 14px' }, p.own ? 'Pick the one you want to do now.' : `Tap the one you want to do today. ${dayTitle(days, up)} stays in your plan and comes up next.`),
+    days.map((d, i) => (d.items.length ? h('button', { class: 'opt switch-opt', disabled: i === now, onclick: () => switchTo(i, close) },
+      h('span', { class: 'row between' }, h('span', {}, p.own ? null : h('span', { class: 'day-n' }, `Day ${i + 1}`), dayTitle(days, i)), i === now ? h('span', { class: 'small tag' }, draft ? '✓ Doing now' : '✓ Today') : i === up ? h('span', { class: 'small tag' }, 'Next in your plan') : null),
+      h('div', { class: 'small muted one-line' }, d.items.map((it) => EX[it.exId].name).join(', '))) : null)));
+}
+
 const BLANK = 'My workout'; // what a blank workout is called until someone names it
 const draftTitle = (d) => (d.dayIdx == null ? d.name || BLANK : dayTitle(store.program.days, d.dayIdx));
 
@@ -1546,6 +1599,7 @@ function addWorkoutSheet() {
       h('div', { class: 'chips' }, chip('today', 'Today'), chip('yesterday', 'Yesterday'), chip('other', 'Another day')),
       when === 'other' ? h('input', { class: 'field', type: 'date', style: 'margin-top:10px', 'aria-label': 'What day was it?', max: ago(0), value: date, onchange: (e) => { date = e.target.value; } }) : null,
       live && draft ? [h('p', { class: 'small', style: 'margin-top:16px' }, `You're in the middle of ${draftTitle(draft)}. Finish or cancel it before you start another one.`), h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => go('#/workout') }, 'Resume workout'),
+        canSwitch() ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); switchSheet(); } }, 'Switch workout') : null,
         h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { close(); cancelWorkout(); } }, 'Cancel that workout')]
         : [h('div', { class: 'cx-label' }, live ? 'What are you doing?' : 'What did you do?'),
           opt(null, 'Blank workout', 'Start empty and add your own exercises'),
@@ -1790,6 +1844,7 @@ function renderWorkout() {
     const close = openSheet({ closeLabel: 'Close' }, h('h2', {}, 'Workout options'),
       h('button', { class: 'opt', onclick: () => { close(); if (blank) renameBlank(draft, renderWorkout); else renameDay(draft.dayIdx, renderWorkout); } }, '✎ Rename this workout'),
       draft.items.length > 1 ? h('button', { class: 'opt', onclick: () => { close(); openReorder(); } }, '↕ Change the order') : null,
+      canSwitch() ? h('button', { class: 'opt', onclick: () => { close(); switchSheet(); } }, '⇄ Switch workout') : null,
       h('button', { class: 'opt danger', onclick: () => { close(); cancelWorkout(); } }, 'Cancel this workout'));
   };
 
@@ -1874,7 +1929,7 @@ function renderWorkout() {
     const minutes = end ? gymMinutes(draft.startedAt, end) : minutesTrained(draft.startedAt, draft.lastAt);
     if (minutes) workout.minutes = minutes;
     store.addWorkout(workout);
-    if (!blank) store.nextDay = program.own ? 0 : (draft.dayIdx + 1) % program.days.length;
+    if (!blank) planMoved(draft.dayIdx); else store.pick = null;
     store.draft = null;
     finishSync = { id: workout.id, done: syncCrew() }; // the crew sees it next time they look; no waiting here
     finishSync.done.catch(() => {});
@@ -2298,7 +2353,7 @@ function renderEdit(param) {
     }
     const newest = store.workouts.every((w) => w.id === ed.id || w.date < date);
     store.addWorkout({ ...(old || {}), id: ed.id, date, dayIdx: ed.dayIdx, dayName: ed.dayName.trim() || old?.dayName || dayName(ed.dayIdx), entries });
-    if (isNew && newest && ed.dayIdx != null && !store.program.own) store.nextDay = (ed.dayIdx + 1) % days.length; // forgot to log one? The one after it is next
+    if (isNew && newest && ed.dayIdx != null && !store.program.own) planMoved(ed.dayIdx); // forgot to log one? The one after it is next
     syncCrew().catch(() => {});
     const saved = store.workouts.find((w) => w.id === ed.id), planned = plannedDays();
     toast(!isNew ? 'Changes saved' : !countsAsWorkout(saved) ? `Saved. It takes ${PTS.minExercises} exercises and ${PTS.minSets} sets to count for your week.`

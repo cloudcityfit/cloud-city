@@ -64,6 +64,12 @@ export const store = {
 
   get nextDay() { return read('nextDay', 0); },
   set nextDay(v) { write('nextDay', v); },
+  // Plan workouts done out of turn: { plan (createdAt), next, ahead: [day numbers] }. Only used while plan and next still match.
+  get turn() { return read('turn', null); },
+  set turn(v) { write('turn', v); },
+  // "Switch workout" on Today: { plan, date, dayIdx }. Only for that day.
+  get pick() { return read('pick', null); },
+  set pick(v) { if (v) write('pick', v); else localStorage.removeItem(PREFIX + 'pick'); },
 
   get bodyweight() { return read('bodyweight', []); },
   addBodyweight(lb) {

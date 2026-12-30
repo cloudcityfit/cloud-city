@@ -329,3 +329,17 @@ export const MUSCLE_NAMES = {
   shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', calves: 'calves', abs: 'abs', neck: 'neck', adductors: 'inner thighs',
   conditioning: 'conditioning', other: 'your own exercises',
 };
+
+// Which workout comes up next after workout `done` in a plan of n. They go in order. One done out of turn leaves the plan's next one
+// where it was, so it isn't missed. If that one was ahead (day 3 before day 2) it is skipped when its turn comes; going back
+// (day 1 again before day 2) skips nothing. Returns { next, ahead }.
+export function nextTurn(next, ahead, done, n) {
+  const out = new Set((ahead || []).filter((i) => i >= 0 && i < n && i !== next));
+  if (done !== next) {
+    const f = (done - next + n) % n; // how many steps ahead it is; more than half way round is going back
+    if (n > 2 && (f < n / 2 || (f === n / 2 && done > next))) out.add(done);
+    return { next, ahead: [...out] };
+  }
+  do { next = (next + 1) % n; } while (out.delete(next));
+  return { next, ahead: [...out] };
+}
