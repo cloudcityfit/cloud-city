@@ -14,6 +14,8 @@ const helperUrl = () => DEV || HELPER_URL;
 const DAY_MS = 86400000;
 const CREW_DAYS = 14;
 
+const giveUp = (ms) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
+
 // Plain text with no custom headers: Apps Script can't answer a CORS preflight.
 // It always answers 200; the real status is in the body.
 export async function callHelper(payload) {
@@ -21,6 +23,7 @@ export async function callHelper(payload) {
     method: 'POST',
     headers: { 'content-type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ code: store.crewCode, ...payload }),
+    signal: ['join', 'sync', 'cheer'].includes(payload.action) ? giveUp(45000) : undefined, // a dead connection must not block every later update
   });
   const body = await res.json().catch(() => ({}));
   const status = res.ok ? (body.status || 502) : res.status;

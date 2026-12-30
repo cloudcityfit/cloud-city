@@ -38,7 +38,7 @@ function weeklyLine(program, slot) {
   const m = SLOTS[slot].muscles[0];
   const n = weeklySets(program)[m];
   if (!n) return null;
-  return `Your plan gives your ${MUSCLE_NAMES[m]} about ${Math.round(n)} hard sets a week, counting the help they get from other lifts.`;
+  return `Your plan gives your ${MUSCLE_NAMES[m]} about ${Math.round(n)} hard sets a week, counting the help from other lifts.`;
 }
 
 // Each card: { title, paras: [..], refs: [..] }

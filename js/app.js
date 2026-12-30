@@ -92,9 +92,15 @@ window.addEventListener('cc:full', () => {
   fullAt = Date.now(); toast("Couldn't save: this phone is out of storage. Free up some space, then try again.");
 });
 
+// A new message takes the place of the last one. The bars with a button (an update, Undo) keep their spot and the message sits above them.
+function stackBars() {
+  let up = 0;
+  for (const b of ['.update-bar', '.undo-bar', '.toast:not(.undo-bar)'].map((s) => document.querySelector(s))) if (b) { b.style.marginBottom = up + 'px'; up += b.offsetHeight + 8; }
+}
 function toast(msg) {
+  document.querySelectorAll('.toast:not(.undo-bar)').forEach((t) => t.remove());
   const t = h('div', { class: 'toast', role: 'status' }, msg);
-  document.body.append(t);
+  document.body.append(t); stackBars();
   setTimeout(() => t.remove(), Math.max(2600, msg.length * 60)); // longer messages stay up longer
 }
 
@@ -102,9 +108,9 @@ function toast(msg) {
 function undoBar(msg, onUndo) {
   document.querySelector('.undo-bar')?.remove();
   const bar = h('div', { class: 'toast undo-bar', role: 'status' }, h('span', {}, msg),
-    h('button', { class: 'btn small primary', onclick: () => { bar.remove(); onUndo(); } }, 'Undo'));
-  document.body.append(bar);
-  setTimeout(() => bar.remove(), 10000);
+    h('button', { class: 'btn small primary', onclick: () => { bar.remove(); stackBars(); onUndo(); } }, 'Undo'));
+  document.body.append(bar); stackBars();
+  setTimeout(() => { bar.remove(); stackBars(); }, 10000);
 }
 
 // Little cloud fireworks from (x, y) on screen: puffs and gold sparks fly out and fade.
@@ -178,7 +184,7 @@ function finishVideo(onDone) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return onDone();
   const vid = h('video', { src: FINISH_VIDEOS[Math.floor(Math.random() * FINISH_VIDEOS.length)], playsinline: '', preload: 'auto' });
   vid.playsInline = true;
-  const layer = h('div', { class: 'finish-video', role: 'button', 'aria-label': 'Skip video' }, vid, h('div', { class: 'skip-hint' }, 'Tap to skip'));
+  const layer = h('div', { class: 'finish-video', role: 'button', tabindex: '0', 'aria-label': 'Skip video' }, vid, h('div', { class: 'skip-hint' }, 'Tap to skip'));
   document.body.append(layer);
   let started = false, finished = false;
   const fallback = () => { if (finished) return; finished = true; vid.pause(); layer.remove(); cloudRush(onDone); };
@@ -190,6 +196,8 @@ function finishVideo(onDone) {
     layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-out', fill: 'forwards' }).onfinish = () => layer.remove();
   };
   layer.addEventListener('click', () => (started ? end() : fallback()));
+  layer.addEventListener('keydown', (e) => { if (['Enter', ' ', 'Escape'].includes(e.key)) { e.preventDefault(); layer.click(); } });
+  layer.focus({ preventScroll: true });
   vid.addEventListener('playing', () => { started = true; });
   vid.addEventListener('ended', end);
   vid.addEventListener('error', () => (started ? end() : fallback()));
@@ -240,7 +248,7 @@ function loadImage(file) {
   return new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => { URL.revokeObjectURL(url); res(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not open that picture')); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Couldn't open that picture")); };
     img.src = url;
   });
 }
@@ -339,6 +347,8 @@ function createExercise({ onDone, edit = null }) {
 
   const saveIt = () => {
     if (!name.value.trim()) { say('Give it a name.', 'gold'); name.focus(); return; }
+    const same = name.value.trim() !== edit?.name && exNameTaken(name.value, edit?.id);
+    if (same) { say(`You already have ${same.name}. Pick it from the list, or use another name.`, 'gold'); name.focus(); return; }
     if (!group.value) { say('Pick the muscle it works.', 'gold'); group.focus(); return; }
     const id = edit ? edit.id : 'cx_' + uid();
     const c = { ...edit, id, name: name.value.trim(), group: group.value, load: rounds ? 'none' : load.value, photo };
@@ -375,7 +385,7 @@ function createOwn({ name: startName = '', onDone }) {
   };
   const int = (el, max) => Math.min(max, Number(el.value) || 0);
   const save = () => {
-    const n = name.value.trim().replace(/\s+/g, ' '), same = EXERCISES.find((x) => !x.hidden && x.name.toLowerCase() === n.toLowerCase());
+    const n = name.value.trim().replace(/\s+/g, ' '), same = exNameTaken(n);
     if (!n) { status.textContent = 'Give it a name.'; name.focus(); return; }
     if (same) { status.textContent = `You already have ${same.name}. Pick it from the list, or use another name.`; name.focus(); return; }
     const lb = Number(weight.value) || 0, id = 'cx_' + uid();
@@ -391,6 +401,9 @@ function createOwn({ name: startName = '', onDone }) {
     box, status, h('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: save }, 'Add exercise'));
   set(false);
 }
+
+// Another exercise that already goes by this name.
+const exNameTaken = (n, exId) => EXERCISES.find((x) => !x.hidden && x.id !== exId && x.name.toLowerCase() === n.trim().replace(/\s+/g, ' ').toLowerCase());
 
 const editCustom = (exId, onDone) => createExercise({ edit: store.customEx.find((x) => x.id === exId), onDone });
 
@@ -449,14 +462,14 @@ function pickExercise({ title = 'Add an exercise', exclude = [], top = null, onP
   let showMore = false;
   const list = h('div');
   const draw = (q = '') => {
-    const needle = /[a-z0-9]/i.test(q) ? q.trim().toLowerCase() : '';
+    const needle = /[\p{L}\p{N}]/u.test(q) ? q.trim().toLowerCase() : '';
     const parts = Object.keys(MUSCLE_NAMES).filter((m) => groups[m]).map((m) => {
-      const exs = groups[m].filter((ex) => !needle || nameMatches(ex, needle) || MUSCLE_NAMES[m].includes(needle));
+      const exs = groups[m].filter((ex) => !needle || nameMatches(ex, needle));
       return exs.length ? [h('div', { class: 'pick-group' }, MUSCLE_NAMES[m][0].toUpperCase() + MUSCLE_NAMES[m].slice(1)),
         exs.map(opt)] : null;
     }).filter(Boolean);
     if (!needle && recent.length) parts.unshift([h('div', { class: 'pick-group' }, 'Used lately'), recent.map(opt)]);
-    const others = more.filter((ex) => (needle ? nameMatches(ex, needle) || (MUSCLE_NAMES[mainMuscle(ex.id)] || '').includes(needle) : showMore));
+    const others = more.filter((ex) => (needle ? nameMatches(ex, needle) : showMore));
     if (others.length) parts.push([h('div', { class: 'pick-group' }, 'Not in your equipment yet'), h('p', { class: 'small muted' }, 'Does your gym have it? Tap to add it.'), others.map(optMore)]);
     else if (!needle && more.length) parts.push([h('button', { class: 'btn block', style: 'margin-top:18px', onclick: () => { showMore = true; draw(); } }, `Show ${more.length} more your gym may have`)]);
     list.replaceChildren(...(parts.length ? parts.flat(Infinity) : [h('p', { class: 'muted small', style: 'margin-top:12px' }, 'No match. Try another word, or make it yourself:'),
@@ -521,6 +534,8 @@ function editExercise(it, dayIdx, done) {
   const save = () => {
     const n = name.value.trim();
     if (ex.custom && !n) { toast('Give it a name'); name.focus(); return; }
+    const same = n !== ex.name && exNameTaken(n, ex.id);
+    if (same) { toast(`You already have ${same.name}. Use another name.`); name.focus(); return; }
     if (d.sets !== it.sets && !changeSets(it, d.sets)) return;
     it.repLow = d.repLow; it.repHigh = d.repHigh;
     if (n !== ex.name) renameExercise(ex, n);
@@ -787,7 +802,7 @@ function showExercise(it, { dayIdx = null, idx = null } = {}) {
     best ? h('p', { class: 'small muted', style: 'margin-top:8px' }, `Best set: ${fmtSet(best)}`) : null,
     notesBlock(ex),
     h('a', { class: 'btn primary block', style: 'margin-top:16px', href: videoUrl(ex.id), target: '_blank', rel: 'noopener' }, '▶ How-to video'),
-    idx != null ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: swap }, '🔁 Swap it in my plan') : null,
+    idx != null && !isRounds(ex.id) ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: swap }, '🔁 Swap it in my plan') : null,
     last ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => go('#/progress/' + ex.id) }, 'See every session') : null);
 }
 
@@ -861,19 +876,30 @@ function topbar(title, back) {
 
 function tabbar(active) {
   const dot = active !== 'crew' && newCheers().length ? 'crew' : '';
-  const tab = (id, label) => h('a', { href: '#/' + id, class: (active === id ? 'on' : '') + (dot === id ? ' dot' : '') }, h('span', { class: 'ico', style: `--ico:url(${new URL(`img/icons/${id}.svg`, document.baseURI).href})` }), label);
+  const tab = (id, label) => h('a', { href: '#/' + id, 'aria-current': active === id ? 'page' : null, class: (active === id ? 'on' : '') + (dot === id ? ' dot' : '') }, h('span', { class: 'ico', style: `--ico:url(${new URL(`img/icons/${id}.svg`, document.baseURI).href})` }), label);
   return h('div', { class: 'tabbar' }, h('nav', {}, tab('today', 'Today'), tab('progress', 'Progress'), tab('crew', 'Cloud Crew'), tab('me', 'Me')));
+}
+
+// A tapped button (Respect, + and −) is redrawn with its screen. Screen readers and keyboards stay on it instead of starting over at the top.
+function sameButton() {
+  const all = () => [...app.querySelectorAll('button')], name = (b) => b.ariaLabel || b.textContent;
+  const was = all(), at = was.indexOf(document.activeElement);
+  if (at < 0) return null;
+  const n = was.slice(0, at).filter((b) => name(b) === name(was[at])).length;
+  const label = name(was[at]);
+  return () => { const now = all(); (now.filter((b) => name(b) === label)[n] || (now.length === was.length ? now[at] : null))?.focus({ preventScroll: true }); };
 }
 
 let lastView = '';
 function mount(nodes, { tabs = null, view = location.hash } = {}) {
-  const y = window.scrollY;
+  const y = window.scrollY, again = view === lastView ? sameButton() : null;
   app.replaceChildren(...[nodes].flat(Infinity).filter((n) => n != null && n !== false));
   app.classList.toggle('no-tabs', !tabs);
   document.querySelector('.tabbar')?.remove();
   if (tabs) document.body.append(tabbar(tabs));
   // Re-drawing the same screen (e.g. tapping a chip) keeps your place; a new screen starts at the top.
   window.scrollTo(0, view === lastView ? y : 0);
+  again?.();
   lastView = view;
   chainLogInputs();
 }
@@ -895,6 +921,22 @@ document.addEventListener('keydown', (e) => {
   const next = ins[ins.indexOf(e.target) + 1];
   if (next) next.focus(); else e.target.blur();
 });
+
+// A phone may close the app in the background, and an update reloads it. What was typed on a screen with a Save button comes back.
+window.addEventListener('pagehide', keepTyped);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepTyped(); });
+// The app open twice on one phone (Android: the home screen app and a Chrome tab share their storage): the other window follows along,
+// or it would write old numbers over new ones and save the same workout twice.
+window.addEventListener('storage', (e) => { if (e.key === 'cc:v1:draft' && /^(#\/(today|workout))?$/.test(location.hash)) render(); });
+function keepTyped() {
+  if (guard && guard.hash === location.hash && guard.dirty()) sessionStorage.setItem('cc:typed', JSON.stringify({ hash: guard.hash, editing, gear }));
+  else sessionStorage.removeItem('cc:typed');
+}
+function typedBack() {
+  const t = JSON.parse(sessionStorage.getItem('cc:typed') || 'null');
+  sessionStorage.removeItem('cc:typed');
+  if (t && t.hash === location.hash) ({ editing, gear } = t);
+}
 
 // ---------- router ----------
 function render() {
@@ -919,7 +961,7 @@ function renderOops() {
   mount([topbar('Something went wrong'),
     h('div', { class: 'card stack' }, h('p', {}, "This screen didn't load. Your workouts are still saved on this phone."),
       h('button', { class: 'btn primary block', onclick: () => { window.history.replaceState(null, '', '#/today'); location.reload(); } }, 'Open Cloud City again'),
-      h('button', { class: 'btn block', onclick: () => saveBackup() }, 'Save backup'))]);
+      h('button', { class: 'btn block', onclick: () => saveBackup() }, 'Save backup'))], { tabs: 'oops' }); // the tabs stay, so one broken screen never locks anyone out of the rest
 }
 
 function screen(route, param) {
@@ -995,6 +1037,7 @@ function renderSetup() {
     };
   }
   const s = setupState, d = s.data;
+  if (!d.name.trim() && setupStepFromHash() > 0) window.history.replaceState({ setupStep: 0 }, '', '#/setup/0'); // a link to a later step: start at the beginning
   // Building your own skips the questions only a ready-made plan needs.
   // The gym is only asked the first time; after that it's under Customize on Me.
   const order = ['name', s.editing ? null : 'gym', ...(d.own ? ['how', 'days', 'goal', 'gear'] : ['how', 'days', 'time', 'goal', 'avoid', 'gear'])].filter(Boolean);
@@ -1020,7 +1063,7 @@ function renderSetup() {
 
   let body;
   if (at === 'name') {
-    const input = h('input', { class: 'field', placeholder: 'Your first name', value: d.name, autocomplete: 'given-name', maxlength: 30,
+    const input = h('input', { class: 'field', placeholder: 'Your first name', 'aria-label': 'Your first name', value: d.name, autocomplete: 'given-name', maxlength: 30,
       oninput: (e) => { d.name = e.target.value; btn.disabled = !d.name.trim(); },
       onkeydown: (e) => { if (e.key === 'Enter' && d.name.trim()) next(); } });
     const btn = h('button', { class: 'btn primary block', disabled: !d.name.trim(), onclick: next }, s.editing ? 'Next' : "Let's go");
@@ -1028,7 +1071,7 @@ function renderSetup() {
       topbar(null, s.editing ? back : null),
       h('img', { class: 'mascot', src: 'img/cloudman-flex.webp', alt: 'Cloud City mascot flexing', style: 'max-width:62%;margin:8px auto 18px' }),
       h('h1', { class: 'center' }, s.editing ? 'Change your setup' : 'Welcome to Cloud City'),
-      h('p', { class: 'muted center', style: 'margin:8px 0 22px' }, s.editing ? store.program?.own ? 'Your own workouts stay unless you pick a ready-made plan.' : 'Changing your setup builds a fresh 8-week program. Your history stays.' : 'A few quick taps and you\'re ready to lift.'),
+      h('p', { class: 'muted center', style: 'margin:8px 0 22px' }, s.editing ? store.program?.own ? 'Your own workouts stay unless you pick a ready-made plan.' : 'Changing your setup builds a fresh 8-week plan. Your history stays.' : 'A few quick taps and you\'re ready to lift.'),
       s.editing && store.workouts.length ? h('div', { class: 'card row between', style: 'margin-bottom:18px' }, h('span', { class: 'small muted' }, 'Only the equipment changed? Keep your plan.'),
         h('button', { class: 'btn small', style: 'white-space:nowrap;flex:none', onclick: () => { setupState = null; go('#/equipment'); } }, 'My equipment')) : null,
       h('label', { class: 'small muted' }, "What's your name?"), h('div', { style: 'margin-top:8px' }, input),
@@ -1066,17 +1109,17 @@ function renderSetup() {
       nextBtn(!!d.goal)];
   } else if (at === 'avoid') {
     const toggle = (id) => { d.avoid = d.avoid.includes(id) ? d.avoid.filter((x) => x !== id) : [...d.avoid, id]; renderSetup(); };
-    body = [...head('Anything that hurts or you avoid?', 'Optional. Your program will skip exercises that load these areas hard.'),
+    body = [...head('Anything that hurts or you avoid?', 'Optional. Your plan will skip exercises that load these areas hard.'),
       h('div', { class: 'chips', style: 'margin-top:20px' }, AVOID_AREAS.map((a) =>
         h('button', { class: 'chip', 'aria-pressed': String(d.avoid.includes(a.id)), onclick: () => toggle(a.id) }, a.name))),
       h('p', { class: 'small muted', style: 'margin-top:16px' }, 'Real pain or an injury? Check with a doctor or physio before training through it.'),
-      nextBtn(true, d.avoid.length ? 'Next' : "Let's go!")];
+      nextBtn()];
   } else if (at === 'gear') {
     body = [...head('What equipment do you have?', d.own ? 'Tap everything at your gym. It decides which exercises you can pick from.' : 'Tap everything at your gym.'),
       equipmentPicker(d, renderSetup),
       h('p', { class: 'small muted', style: 'margin-top:16px' }, d.own ? 'No equipment at all? You can still pick bodyweight exercises.' : 'No equipment at all? That works too: you get a bodyweight plan.'),
       d.own ? null : noBackWarning(d),
-      h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: finishSetup }, d.own ? (store.program?.own ? 'Save' : 'Build my workouts') : 'Build my program')))];
+      h('div', { class: 'bottom-bar' }, h('div', { class: 'inner' }, h('button', { class: 'btn primary block', onclick: finishSetup }, d.own ? (store.program?.own ? 'Save' : 'Build my workouts') : 'Build my plan')))];
   }
   mount(body, { view: 'setup-' + s.step });
 }
@@ -1162,7 +1205,7 @@ function finishSetup() {
   const cur = store.program, own = !!setupState.data.own, stay = own && cur?.own; // already building their own: the workouts stay
   // Rebuilding replaces the plan, so say so first. Someone still in their very first setup has nothing to lose.
   if (cur && !stay && (store.workouts.length || store.draft || (cur.own && cur.days.length))
-    && !confirm(`${own ? 'Build your own workouts? They replace your current plan.' : cur.own ? 'Get a ready-made plan? Your own workouts move to Past routines, so you can switch back.' : 'Build a new program? It replaces your current plan, including changes you made to it.'}${store.draft ? ' Your workout in progress will be thrown away.' : ''} Your history stays.`)) return;
+    && !confirm(`${own ? 'Build your own workouts? They replace your current plan.' : cur.own ? 'Get a ready-made plan? Your own workouts move to Past routines, so you can switch back.' : 'Build a new plan? It replaces your current one, including changes you made to it.'}${store.draft ? ' Your workout in progress will be thrown away.' : ''} Your history stays.`)) return;
   const d = setupState.data;
   const profile = { name: d.name.trim(), daysPerWeek: d.daysPerWeek, minutes: d.minutes, goal: d.goal, avoid: own ? [] : d.avoid, equipment: d.equipment, dumbbellMax: d.dumbbellMax ? Number(d.dumbbellMax) : null };
   if (store.crewMember && store.crewMember.name === store.profile?.name && profile.name !== store.profile.name) renameCrew(profile.name.slice(0, 24)).catch(() => {});
@@ -1214,7 +1257,7 @@ function renderPlan(isNew) {
   const fact = (name, value, why) => h('div', { class: 'row between fact' }, h('span', { class: 'small muted' }, name), h('b', { class: 'grow' }, value), whyButton([why], ctxFor(), 'sm'));
   if (lastView !== location.hash) p.days.forEach((_, i) => { delete openDrops['day' + i]; }); // arriving: only the next workout is open
   mount([
-    topbar(isNew ? 'Your program' : 'My plan', isNew ? () => (sessionStorage.getItem('cc:fromSetup') ? window.history.back() : go('#/today')) : '#/me'),
+    topbar(isNew ? 'Your plan' : 'My plan', isNew ? () => (sessionStorage.getItem('cc:fromSetup') ? window.history.back() : go('#/today')) : '#/me'),
     isNew ? h('div', { class: 'hello', style: 'margin-bottom:16px' }, h('img', { src: 'img/cloudman-stand.webp', alt: '' }),
       h('div', {}, h('h2', {}, `Ready, ${profile.name}!`), h('p', { class: 'muted small' }, 'Built from your answers and today\'s best research. Tap a cloud to see why.'))) : null,
     h('div', { class: 'card facts' },
@@ -1262,14 +1305,16 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); defe
 async function saveBackup() {
   const prev = store.lastBackup;
   store.lastBackup = new Date().toISOString(); // saved inside the file too, so a restore doesn't nag right away
-  const name = `cloud-city-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const name = `cloud-city-backup-${dayStr(new Date())}.json`;
   const text = JSON.stringify(store.exportAll(), null, 2);
   const file = new File([text], name, { type: 'application/json' });
   const touch = matchMedia('(pointer: coarse)').matches;
+  let shared = false; // if the share screen won't open, download the file instead
   if (touch && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Cloud City backup' }); }
-    catch (e) { if (e.name === 'AbortError') { store.lastBackup = prev; return; } throw e; }
-  } else {
+    try { await navigator.share({ files: [file], title: 'Cloud City backup' }); shared = true; }
+    catch (e) { if (e.name === 'AbortError') { store.lastBackup = prev; return; } }
+  }
+  if (!shared) {
     const a = h('a', { href: URL.createObjectURL(file), download: name });
     document.body.append(a); a.click(); a.remove();
   }
@@ -1417,9 +1462,9 @@ function renderToday() {
   let offer = null;
   if (!own && !snoozed && (week > 8 || stalled.length)) {
     offer = h('div', { class: 'card stack' },
-      h('div', { class: 'row between' }, h('h3', {}, week > 8 ? `You finished 8 weeks! 🎉` : 'A lift has stopped moving'), whyButton(['programLength'], ctxFor())),
+      h('div', { class: 'row between' }, h('h3', {}, week > 8 ? `You finished 8 weeks! 🎉` : stalled.length > 1 ? 'Some lifts have stopped moving' : 'A lift has stopped moving'), whyButton(['programLength'], ctxFor())),
       h('p', { class: 'small muted' }, week > 8 ? 'Want a new routine? You keep your main lifts and get new exercises around them. You can switch back anytime.'
-        : `${stalled.map((id) => EX[id].name).join(', ')} hasn't improved in about 3 weeks. Try 🔁 Swap on it, or start a fresh routine.`),
+        : `${andList(stalled.map((id) => EX[id].name))} ${stalled.length === 1 ? "hasn't" : "haven't"} improved in about 3 weeks. Try 🔁 Swap on ${stalled.length === 1 ? 'it' : 'them'}, or start a fresh routine.`),
       h('div', { class: 'row' },
         h('button', { class: 'btn small primary', onclick: () => newRoutine(stalled) }, 'New routine'),
         h('button', { class: 'btn small', onclick: () => { store.program = { ...program, offerAfterWeek: week + (week > 8 ? 4 : 3) }; render(); } }, 'Keep my routine')));
@@ -1442,12 +1487,12 @@ function renderToday() {
     askMissed ? missedCard(missed) : null,
     warn ? streakCard(risk, pts) : null,
     own && !draft ? ownToday(program, done, wk.thisWeek >= wk.planned, risk, away) : done ? doneHero(title, day, wk.thisWeek >= wk.planned, risk, () => startWorkout(nextIdx), canSwitch() ? switchSheet : null) : h('div', { class: 'card hero' }, h('img', { src: todayMascot(risk), alt: '' }),
-      h('div', { class: 'small muted' }, draft ? ['In progress', sameDay(draft.startedAt, new Date()) ? [' · ', clock(draft.startedAt)] : null] : picked ? `Your pick for today · Day ${nextIdx + 1}` : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : `Next up · Day ${nextIdx + 1} of ${program.days.length}`),
+      h('div', { class: 'small muted' }, draft ? ['In progress', sameVisit(draft) ? [' · ', clock(draft.startedAt)] : null] : picked ? `Your pick for today · Day ${nextIdx + 1}` : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : `Next up · Day ${nextIdx + 1} of ${program.days.length}`),
       heroTitle(titleParts(title)[0]),
       h('p', { class: 'small hero-sub' }, titleParts(title)[1] ? [titleParts(title)[1], h('br')] : null, `${draft && draft.dayIdx == null ? '' : `${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min · `}${plural((draft ? draft.items : day.items).length, 'exercise')}`),
       !draft && away >= 3 ? h('p', { class: 'small hero-note' }, 'Welcome back! Your weights start a little lighter.') : null,
       !draft && picked ? h('p', { class: 'small hero-note' }, `${dayTitle(program.days, upIdx)} comes up next time.`) : null,
-      draft && !sameDay(draft.startedAt, new Date()) ? h('p', { class: 'small hero-note' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
+      draft && !sameVisit(draft) ? h('p', { class: 'small hero-note' }, `Started ${longDay(draft.startedAt)}, never finished. Tap Resume to save it.`) : null,
       h('button', { class: 'btn primary block', onclick: () => (draft ? go('#/workout') : startWorkout(nextIdx)) }, draft ? 'Resume workout' : 'Start workout'),
       h('div', { class: 'row hero-btns' }, canSwitch() ? h('button', { class: 'btn small grow', onclick: switchSheet }, 'Switch workout') : null,
         draft ? h('button', { class: 'btn small grow', onclick: cancelWorkout }, 'Cancel workout') : null)),
@@ -1501,6 +1546,7 @@ function doneHero(title, day, weekDone, risk, start, change) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const sameVisit = (draft) => sameDay(draft.startedAt, new Date()) || Date.now() - new Date(draft.startedAt) < 6 * 3600000; // training past midnight is still the same workout
 const longDay = (d) => fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' }); // "Sunday, Dec 20"
 
 // The workout timer: runs from Start workout to Finish workout, also while the phone is locked (it only compares clock times).
@@ -1555,7 +1601,7 @@ function switchTo(i, close = () => {}) {
     close();
     if (draft) {
       removeMode = false;
-      store.draft = { dayIdx: i, startedAt: sameDay(draft.startedAt, new Date()) ? draft.startedAt : new Date().toISOString(), items: days[i].items.map(logItem) }; // same visit, so the clock runs on
+      store.draft = { dayIdx: i, startedAt: sameVisit(draft) ? draft.startedAt : new Date().toISOString(), items: days[i].items.map(logItem) }; // same visit, so the clock runs on
     }
     go(draft ? '#/workout' : '#/today'); toast(`Switched to ${dayTitle(days, i)}`);
   };
@@ -1710,8 +1756,8 @@ function renderWorkout() {
     const reps = it.reps.filter((r) => r !== '');
     const summary = !reps.length ? 'Skipped' : isRounds(it.exId) ? roundsText(Number(reps[0])) : it.weight !== '' && Number(it.weight) > 0 ? `${reps.join(', ')} × ${fmtW(Number(it.weight))} lb${ex.assist ? ' help' : ''}` : `${reps.join(', ')} reps`;
     return h('div', { class: 'ex collapsed' + (removeMode ? ' removing' : ''), id: 'ex-' + idx },
-      h('button', { class: 'ex-fold', 'aria-label': `${ex.name}, done. Tap to open.`, onclick: () => { openItem(idx); jumpTo(document.getElementById('ex-' + idx)); } },
-        h('span', { class: 'check' }, '✓'),
+      h('button', { class: 'ex-fold', 'aria-label': `${ex.name}, ${reps.length ? 'done' : 'skipped'}. Tap to open.`, onclick: () => { openItem(idx); jumpTo(document.getElementById('ex-' + idx)); } },
+        h('span', { class: 'check' + (reps.length ? '' : ' skipped') }, reps.length ? '✓' : '–'),
         h('span', { class: 'grow' }, h('span', { class: 'ex-name' }, ex.name), h('span', { class: 'small muted fold-sum' }, summary)),
         h('span', { class: 'small muted' }, 'Edit')),
       pickOverlay(ex, idx));
@@ -1734,7 +1780,8 @@ function renderWorkout() {
     }
     if (noReps({ ...it, preset: null })) return askReps(document.getElementById('ex-' + idx), it.exId);
     const r = document.querySelector(`#ex-${idx} .done-btn`)?.getBoundingClientRect();
-    if (r) cloudBurst(r.left + r.width / 2, r.top + r.height / 2);
+    if (it.reps.every((x) => x === '')) toast(`Skipped ${ex.name}. Did it? Tap Edit and type your ${isRounds(it.exId) ? 'rounds' : 'reps'}.`); // the gray numbers are last time's, not saved ones
+    else if (r) cloudBurst(r.left + r.width / 2, r.top + r.height / 2);
     it.collapsed = true; it.open = false; draft.lastAt = new Date().toISOString();
     // Finished ones drop to the bottom, and the next one opens.
     let next = draft.items.findIndex((x, i) => i > idx && !x.collapsed);
@@ -1824,8 +1871,9 @@ function renderWorkout() {
     const close = openSheet({ closeLabel: 'Cancel' }, h('h2', {}, `Remove ${name}?`),
       it.reps.some((r) => r !== '') ? h('p', { class: 'small muted', style: 'margin-top:6px' }, 'The sets you typed for it will be lost.') : null,
       h('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: () => remove(false) }, blank ? 'Remove' : 'Just today'),
-      pi >= 0 ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => remove(true) }, `Today and every ${draftTitle(draft)} after`) : null,
-      pi >= 0 && planName !== name ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `${name} was swapped in today, so this takes ${planName} out of your plan.`) : null,
+      pi >= 0 && planItems.length > 1 ? h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => remove(true) }, `Today and every ${draftTitle(draft)} after`) : null,
+      pi >= 0 && planItems.length === 1 ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `It's the last exercise in ${draftTitle(draft)}, so your plan keeps it.`) : null,
+      pi >= 0 && planItems.length > 1 && planName !== name ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `${name} was swapped in today, so this takes ${planName} out of your plan.`) : null,
       pi < 0 && !blank ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `It was only added for today, so it won't come back on your next ${draftTitle(draft)}.`) : null);
   };
 
@@ -1932,7 +1980,7 @@ function renderWorkout() {
     store.addWorkout(workout);
     if (!blank) planMoved(draft.dayIdx); else store.pick = null;
     store.draft = null;
-    finishSync = { id: workout.id, done: syncCrew() }; // the crew sees it next time they look; no waiting here
+    finishSync = { id: workout.id, done: syncAgain() }; // the crew sees it next time they look; no waiting here
     finishSync.done.catch(() => {});
     sessionStorage.setItem('cc:celebrate', '1');
     finishVideo(() => go('#/done/' + workout.id));
@@ -1958,7 +2006,7 @@ function renderWorkout() {
       h('button', { class: draft.items.length ? 'btn dashed grow' : 'btn primary grow', onclick: () => { removeMode = false; openAdd(); } }, '+ Add exercise'),
       draft.items.length ? h('button', { class: 'btn dashed danger grow' + (removeMode ? ' on' : ''), 'aria-pressed': String(removeMode),
         onclick: () => { removeMode = !removeMode; renderWorkout(); } }, removeMode ? 'Done' : '− Remove exercise') : null),
-    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner finish-bar' }, sameDay(draft.startedAt, new Date()) ? h('div', { class: 'timer' }, clock(draft.startedAt), h('span', { class: 'tiny muted' }, 'time')) : null,
+    h('div', { class: 'bottom-bar' }, h('div', { class: 'inner finish-bar' }, sameVisit(draft) ? h('div', { class: 'timer' }, clock(draft.startedAt), h('span', { class: 'tiny muted' }, 'time')) : null,
       h('button', { class: 'btn cancel-btn', 'aria-label': 'Cancel workout', onclick: cancelWorkout }, 'Cancel'),
       h('button', { class: 'btn primary block', onclick: () => finish() }, 'Finish', h('span', {}, ' workout')))),
   ]);
@@ -2216,10 +2264,13 @@ function pastList(workouts) {
   list.length > pastShown ? h('button', { class: 'btn small block', style: 'margin-top:12px', onclick: () => { pastShown += 20; renderProgress(); } }, 'Show more') : null];
 }
 
+// Back to a workout that was deleted: show Progress in its place, so the next Back keeps going.
+const gone = () => { window.history.replaceState(null, '', '#/progress'); render(); };
+
 function renderLift(exId) {
   const ex = EX[exId];
-  if (!ex) return go('#/progress');
   const workouts = store.workouts;
+  if (!ex || !lastEntry(exId, workouts)) return gone();
   const hist = history(exId, workouts);
   const best = allTimeBest(exId, workouts);
   const entries = workouts.flatMap((w) => w.entries.filter((e) => e.exId === exId).map((e) => ({ ...e, date: w.date }))).reverse();
@@ -2270,7 +2321,7 @@ function hideCustom(ex, after) {
 
 function renderLog(id) {
   const w = store.workouts.find((x) => x.id === id);
-  if (!w) return go('#/progress');
+  if (!w) return gone();
   mount([
     topbar(fmtDate(w.date, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }), '#/progress'),
     h('p', { class: 'muted', style: 'margin:-8px 0 14px' }, cleanDayName(w.dayName) + (workoutMinutes(w) ? ` · ${timeText(workoutMinutes(w))}` : '')),
@@ -2295,7 +2346,7 @@ const dayStr = (d) => { const x = new Date(d); return `${x.getFullYear()}-${Stri
 
 function renderEdit(param) {
   const isNew = param === 'new', old = isNew ? null : store.workouts.find((x) => x.id === param);
-  if (!isNew && !old) return go('#/progress');
+  if (!isNew && !old) return gone();
   const days = store.program.days, dayName = (i) => (i == null ? BLANK : dayTitle(days, i));
   const snap = (e) => JSON.stringify([e.date, e.dayIdx, e.dayName, e.items.map((it) => [it.exId, it.weight, it.reps])]);
   if (editing?.key !== param) {
@@ -2305,7 +2356,7 @@ function renderEdit(param) {
       editing = { key: param, id: uid(), fromToday: !!pre, date: pre?.date || dayStr(y), dayIdx: i, dayName: dayName(i), items: i == null ? [] : days[i].items.map(logItem) };
     } else {
       editing = { key: param, id: old.id, date: dayStr(old.date), dayIdx: old.dayIdx, dayName: old.dayName,
-        items: old.entries.map((e) => ({ ...e, weight: e.weight ? String(e.weight) : '', reps: Array.from({ length: Math.max(e.reps.length, e.sets || 0) }, (_, i) => (e.reps[i] ? String(e.reps[i]) : '')) })) };
+        items: old.entries.map((e) => ({ ...e, weight: e.weight ? String(e.weight) : e.weight === 0 && EX[e.exId] && EX[e.exId].load !== 'bw' && !noWeight(EX[e.exId]) ? '0' : '', reps: Array.from({ length: Math.max(e.reps.length, e.sets || 0) }, (_, i) => (e.reps[i] ? String(e.reps[i]) : '')) })) };
     }
     editing.start = snap(editing);
   }
@@ -2355,7 +2406,7 @@ function renderEdit(param) {
     const newest = store.workouts.every((w) => w.id === ed.id || w.date < date);
     store.addWorkout({ ...(old || {}), id: ed.id, date, dayIdx: ed.dayIdx, dayName: ed.dayName.trim() || old?.dayName || dayName(ed.dayIdx), entries });
     if (isNew && newest && ed.dayIdx != null && !store.program.own) planMoved(ed.dayIdx); // forgot to log one? The one after it is next
-    syncCrew().catch(() => {});
+    syncAgain().catch(() => {});
     const saved = store.workouts.find((w) => w.id === ed.id), planned = plannedDays();
     toast(!isNew ? 'Changes saved' : !countsAsWorkout(saved) ? `Saved. It takes ${PTS.minExercises} exercises and ${PTS.minSets} sets to count for your week.`
       : weekKey(date) === weekKey(new Date()) ? `Workout added. ${weekly(store.workouts, planned, new Date(), countsAsWorkout).thisWeek} of ${planned} this week` : 'Workout added');
@@ -2389,15 +2440,16 @@ function renderEdit(param) {
 let crewStatus = '';   // '' fine, 'loading', 'offline', 'code' (the crew code changed)
 let crewLastTry = 0;
 
-function crewRefresh(force = false) {
+function crewRefresh(force = false, after) {
   if (!store.crewMember || (!force && Date.now() - crewLastTry < 15000)) return;
   crewLastTry = Date.now();
   crewStatus = 'loading';
   syncCrew()
     .then(() => { crewStatus = ''; }, (e) => { crewStatus = e.status === 401 ? 'code' : 'offline'; })
     .finally(() => {
-      if (location.hash.startsWith('#/crew')) renderCrew();
+      if (location.hash.startsWith('#/crew')) { if (after || !document.activeElement?.matches('.app input, #app input')) renderCrew(); } // not while they type the new crew code
       else if (/^(#\/today)?$/.test(location.hash) && store.program && !document.querySelector('.sheet-bg') && (newCheers().length || recapDue())) render();
+      after?.();
     });
 }
 
@@ -2425,9 +2477,9 @@ function renderCrewJoin() {
       const r = await joinCrew(n, opts);
       if (r?.spots) { btn.disabled = false; btn.textContent = 'Join the crew'; askSpot(r.spots); return; }
       crewStatus = ''; crewLastTry = Date.now();
-      renderCrew(); toast(opts?.claim ? 'Welcome back 💪' : 'Welcome to the crew 💪');
+      redrawCrew(); toast(opts?.claim ? 'Welcome back 💪' : 'Welcome to the crew 💪');
     } catch (e) {
-      if (store.crewMember) { crewStatus = 'offline'; renderCrew(); return; } // joined, the first update just didn't land
+      if (store.crewMember) { crewStatus = 'offline'; redrawCrew(); return; } // joined, the first update just didn't land
       btn.disabled = false; btn.textContent = 'Join the crew';
       if (e.status === 401) say("That crew code didn't work. Check it with Rico.");
       else if (e.status === 409) say('The crew is full. Tell Rico.');
@@ -2459,14 +2511,17 @@ function renderCrewJoin() {
 }
 
 function doCheer(w, on, ev) {
+  if (!store.crewMember || !store.crewFeed) return redrawCrew(); // signed out of the crew in the meantime
   const feed = store.crewFeed, me = store.crewMember.id;
   feed.cheers = feed.cheers.filter((c) => !(c.workout_member === w.member && c.workout === w.id && c.member === me));
   if (on) feed.cheers.push({ workout_member: w.member, workout: w.id, member: me });
   store.crewFeed = feed;
-  if (on) { cloudBurst(ev.clientX, ev.clientY); navigator.vibrate?.(10); }
+  const at = ev.currentTarget.getBoundingClientRect(); // a keyboard tap has no spot of its own
+  if (on) { cloudBurst(ev.detail ? ev.clientX : at.x + at.width / 2, ev.detail ? ev.clientY : at.y + at.height / 2); navigator.vibrate?.(10); }
   renderCrew();
-  cheer(w, on).then(() => { if (location.hash.startsWith('#/crew')) renderCrew(); },
-    () => {
+  cheer(w, on).then(redrawCrew,
+    (e) => {
+      if (!store.crewMember) return redrawCrew(); // their spot moved to another phone: the screen says so
       // Not sent: put the button back the way it was, or it would look sent until the next update.
       const f = store.crewFeed, mine = store.crewMember?.id;
       if (f && mine) {
@@ -2475,7 +2530,7 @@ function doCheer(w, on, ev) {
         store.crewFeed = f;
         if (location.hash.startsWith('#/crew')) renderCrew();
       }
-      toast("Couldn't send that. Try again in a bit."); crewRefresh(true);
+      toast(e?.status === 404 ? 'That workout is gone from the crew.' : "Couldn't send that. Try again in a bit."); crewRefresh(true);
     });
 }
 
@@ -2599,7 +2654,7 @@ function crewCards() {
         : "You didn't score last week. Fresh start!"),
       h('p', { class: 'small', style: 'margin-top:6px' }, champs.some((c) => c.member === me)
         ? `👑 ${champs.length > 1 ? 'You tied for champ' : 'You were the champ'}! +10 lifetime points.`
-        : `👑 ${andList(champs.map((c) => nm(c.member)))} won with ${ptsTxt(champs[0].pts)}.`),
+        : champs.length ? `👑 ${andList(champs.map((c) => nm(c.member)))} won with ${ptsTxt(champs[0].pts)}.` : 'No champ last week. It takes at least 2 people in the crew.'),
       h('p', { class: 'tiny muted', style: 'margin-top:6px' }, "The board resets every Monday. Last week's top 3 stays on the Cloud Crew tab all week."),
       h('button', { class: 'btn small', style: 'margin-top:10px', onclick: () => seen('#/crew') }, 'See the board')));
   }
@@ -2620,7 +2675,7 @@ function setRestPass(on, missed = null) {
   store.restPasses = on ? [...passes, week] : passes;
   toast(missed ? `🛡️ Your ${missed.streak}-week streak is back.` : on ? '🛡️ Rest week on. Your streak is safe.' : "🛡️ Rest pass saved for later.");
   render();
-  syncCrew().catch(() => {});
+  syncAgain().catch(() => {});
 }
 
 // Quiet button, so it doesn't compete with Start workout; gold only when nothing else can save the streak.
@@ -2690,13 +2745,14 @@ function voiceChip(v, who, mine) {
       btn.textContent = `⏸ 🎤 ${who} · ${secs}`;
       await audio.play();
     } catch (e) {
+      if (playing?.btn === btn) playing = null; // or the next tap would only pause it
       btn.textContent = `▶ 🎤 ${who} · ${secs}`;
-      toast(e && e.status === 404 ? 'That voice note is gone.' : "Couldn't play it. Check your signal and try again.");
+      toast(e && e.status === 404 ? 'That voice note is gone.' : e?.name === 'NotAllowedError' ? 'Ready. Tap it once more to play.' : "Couldn't play it. Check your signal and try again.");
     }
   };
   return h('span', { class: 'voice-wrap' }, btn, mine ? h('button', { class: 'linkbtn tiny', 'aria-label': 'Delete my voice note', onclick: () => {
     if (!confirm('Delete your voice note?')) return;
-    deleteVoice(v.id).then(() => { toast('Voice note deleted'); renderCrew(); }, () => toast("Couldn't reach the crew. Try again in a bit."));
+    deleteVoice(v.id).then(() => { toast('Voice note deleted'); redrawCrew(); }, () => (store.crewMember ? toast("Couldn't reach the crew. Try again in a bit.") : redrawCrew()));
   } }, '✕') : null);
 }
 
@@ -2758,8 +2814,9 @@ function recordVoice(w, who) {
       await sendVoice(w, blob, secs);
       cleanup(); close();
       toast('🎤 Voice note sent');
-      renderCrew();
+      redrawCrew();
     } catch (e) {
+      if (!store.crewMember) { cleanup(); close(); return redrawCrew(); }
       sendBtn.disabled = false; sendBtn.textContent = 'Send';
       hint.textContent = e && e.status === 404 ? 'That workout is gone from the crew.' : "Couldn't send it. Check your signal and try again.";
     }
@@ -2785,6 +2842,7 @@ async function inviteFriend() {
   catch { prompt('Copy this invite link:', url); }
 }
 
+const redrawCrew = () => { if (location.hash.startsWith('#/crew')) renderCrew(); }; // an answer that comes back late must not cover another screen
 let crewAll = false; // Cloud Crew shows 3 days until "Show older workouts" is tapped; starts over when you leave the screen
 function renderCrew() {
   if (!store.crewMember) return renderCrewJoin();
@@ -2811,7 +2869,7 @@ function renderCrew() {
     const code = h('input', { class: 'field', maxlength: 40, autocomplete: 'off', placeholder: 'New crew code', 'aria-label': 'Crew code' });
     codeCard = h('div', { class: 'card stack' },
       h('p', { class: 'small' }, 'The crew code changed. Ask Rico for the new one.'), code,
-      h('button', { class: 'btn primary block', onclick: () => { if (code.value.trim()) { store.crewCode = code.value.trim(); crewRefresh(true); } } }, 'Save code'));
+      h('button', { class: 'btn primary block', onclick: () => { if (code.value.trim()) { store.crewCode = code.value.trim(); crewRefresh(true, () => toast(crewStatus === 'code' ? "That code didn't work. Check it with Rico." : crewStatus ? "Couldn't reach the crew. Try again in a bit." : "You're back in the crew 💪")); } } }, 'Save code'));
   }
 
   const post = (w) => {
@@ -2888,7 +2946,7 @@ function renderCrew() {
       : h('div', { class: 'card center stack' }, crewArt(), h('p', { class: 'small muted' }, feed ? 'No workouts in the last 2 weeks yet. Be the first.' : 'Your crew shows up here.')),
     h('div', { class: 'center', style: 'margin-top:18px' }, h('button', { class: 'linkbtn', style: 'color:var(--down)', onclick: () => {
       if (!confirm('Leave the crew? Your workouts come off the crew board. Your history stays on this phone.')) return;
-      leaveCrew().then(() => { toast('You left the crew'); renderCrew(); }, () => toast("Couldn't reach the crew. Try again in a bit."));
+      leaveCrew().then(() => { toast('You left the crew'); redrawCrew(); }, () => toast("Couldn't reach the crew. Try again in a bit."));
     } }, 'Leave the crew')),
     h('p', { class: 'center tiny muted', style: 'margin-top:8px' }, 'Your crew sees summaries only, never your weights.'), updated,
   ], { tabs: 'crew' });
@@ -3064,6 +3122,7 @@ if (store.profile) navigator.storage?.persisted?.().then((p) => p || navigator.s
   if (p && draft && draft.dayIdx != null && !p.days[draft.dayIdx]) store.draft = p.days.length ? { ...draft, dayIdx: 0 } : null;
 }
 if (sheetDepth()) window.history.replaceState({ ...window.history.state, sheet: 0 }, ''); // reloaded with a sheet open
+typedBack();
 render();
 // Check the crew when the app opens or comes back to the front (new cheers, the Monday recap).
 crewRefresh(true);
@@ -3093,6 +3152,7 @@ function showUpdateBar() {
   document.body.append(h('div', { class: 'update-bar', role: 'status' },
     h('span', {}, 'Cloud City just got an update.'),
     h('button', { class: 'btn small primary', onclick: () => location.reload() }, 'Load it')));
+  stackBars();
 }
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   if (isDev) {

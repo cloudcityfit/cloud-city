@@ -101,6 +101,9 @@ export function weekPoints(workouts, planned, now = new Date(), passes = [], goa
   let streak = 0, lastPass = -Infinity, i = 0;
   let d = list.length ? weekStart(list[0].date) : weekStart(now);
   if (weekKey(d) > nowKey) d = weekStart(now);
+  // At most 10 years back: a workout saved with a wrong year (2006 for 2026) must not keep the count from reaching this week.
+  const oldest = weekStart(now); oldest.setDate(oldest.getDate() - 7 * 519);
+  if (d < oldest) d = oldest;
   for (; ; d = nextWeek(d), i++) {
     const k = weekKey(d);
     const cell = byWeek[k] || { real: 0, bests: 0 };

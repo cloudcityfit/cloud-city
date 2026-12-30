@@ -422,11 +422,21 @@ export function videoUrl(exId) {
 }
 
 // Other words people search for, on top of the name.
-const ALSO = { heavyBag: 'boxing kickboxing bag work punch', pecDeckFly: 'pec deck chest fly butterfly', reversePecDeck: 'reverse pec deck rear shoulder', machineAdduction: 'adductor inner thigh squeeze', machineAbduction: 'abductor outer thigh', machineHipThrust: 'glute drive bridge', latPulldown: 'pull down',
+const ALSO = { rdl: 'rdl', dbRdl: 'rdl', kbRdl: 'rdl', slRdl: 'rdl', dbSlRdl: 'rdl', ohp: 'ohp military shoulder', skullCrusher: 'skullcrusher', dbSkullCrusher: 'skullcrusher', facePull: 'rear delt', bandUprightRow: 'trap', crunch: 'sit up', heavyBag: 'boxing kickboxing bag work punch', pecDeckFly: 'pec deck chest fly butterfly', reversePecDeck: 'reverse pec deck rear shoulder', machineAdduction: 'adductor inner thigh squeeze', machineAbduction: 'abductor outer thigh', machineHipThrust: 'glute drive bridge', latPulldown: 'pull down',
   machineCrunch: 'abdominal', machineChestPress: 'hammer strength', machineIncline: 'hammer strength', machineRow: 'hammer strength seated row', highRow: 'hammer strength', machineShoulderPress: 'hammer strength overhead', backExtension: 'hyperextension roman chair', splitSquat: 'bss' };
-// Search ignores spaces and hyphens, so "pecfly" and "pec fly" both work.
-const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-export const nameMatches = (ex, q) => [ex.name, ex.std || '', ALSO[ex.id] || ''].some((s) => plain(s).includes(plain(q)));
+// And for every exercise of a muscle.
+const ALSO_MUSCLE = { quads: 'front thigh quadricep leg', hamstrings: 'back thigh hamstring hammy leg', glutes: 'glute butt booty leg', chest: 'chest pec', back: 'back lat', lowerBack: 'lower back', shoulders: 'shoulder delt deltoid',
+  biceps: 'bicep arm', triceps: 'tricep arm', calves: 'calf leg', abs: 'ab abdominal core stomach', neck: 'neck', adductors: 'inner thigh leg', conditioning: 'conditioning cardio' };
+const SAME = { db: 'dumbbell', dumbell: 'dumbbell', dumbel: 'dumbbell', bb: 'barbell', kb: 'kettlebell', flie: 'fly', flye: 'fly', calve: 'calf', situp: 'crunch', ups: 'up', abs: 'ab' };
+const words = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)).map((w) => SAME[w] || w);
+// Search ignores spaces, hyphens, plurals and word order, so "pecfly", "pec flys", "press bench" and "legs" all work.
+export function nameMatches(ex, q) {
+  const names = [ex.name, ex.std || '', ALSO[ex.id] || ''].map(words), want = words(q), run = want.join('');
+  if (run.length > 3 && names.some((n) => n.join('').includes(run))) return true;
+  const all = [...names.flat(), ...words(ALSO_MUSCLE[mainMuscle(ex.id)] || '')];
+  return want.length > 0 && want.every((w) => all.some((x) => x.startsWith(w)));
+}
 
 // Names people gave the library's exercises ({ id: name }). ex.std keeps the original; an exercise not in the list gets it back.
 export function applyNames(names = {}) {
