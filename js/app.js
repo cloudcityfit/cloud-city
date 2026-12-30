@@ -1211,7 +1211,6 @@ function renderPlan(isNew) {
   const p = store.program, profile = store.profile;
   const week = programWeek(p, store.workouts);
   const goalName = GOALS.find((g) => g.id === p.goal)?.name, nextIdx = todayIdx();
-  const trained = !store.draft && store.workouts.some((w) => sameDay(w.date, new Date()) && countsAsWorkout(w));
   const fact = (name, value, why) => h('div', { class: 'row between fact' }, h('span', { class: 'small muted' }, name), h('b', { class: 'grow' }, value), whyButton([why], ctxFor(), 'sm'));
   if (lastView !== location.hash) p.days.forEach((_, i) => { delete openDrops['day' + i]; }); // arriving: only the next workout is open
   mount([
@@ -1228,9 +1227,9 @@ function renderPlan(isNew) {
     p.days.map((d, di) => {
       const key = 'day' + di;
       openDrops[key] ??= isNew || di === nextIdx;
-      // One tap makes it today's workout, also when another one is already running. Not once they've trained today.
+      // One tap makes it today's workout, also when another one is running or they already trained today.
       const now = store.draft ? store.draft.dayIdx : nextIdx;
-      return dayCard(p, di, `${estimateMinutes(d)} min`, isNew || trained ? null : di === now ? h('span', { class: 'day-now' }, 'Today')
+      return dayCard(p, di, `${estimateMinutes(d)} min`, isNew ? null : di === now ? h('span', { class: 'day-now' }, !store.draft && di === store.nextDay % p.days.length && trainedToday() ? 'Next up' : 'Today')
         : h('button', { class: 'day-do', 'aria-label': `Do ${dayTitle(p.days, di)} today`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); switchTo(di); } }, 'Do today'));
     }),
     isNew ? null : [pastRoutines(), h('div', { class: 'center', style: 'margin-top:22px' }, h('button', { class: 'linkbtn', onclick: startOwn }, 'Build my own workouts instead'))],
@@ -1405,9 +1404,9 @@ function renderToday() {
   const pts = myPoints(), streak = pts.streak; // counts the rest pass, same as the crew board
   const risk = streakRisk(pts, plannedDays(), workouts), warn = risk && risk.kind !== 'soon';
   const missed = missedWeek(), askMissed = missed && store.restPassNo !== missed.week;
-  const done = !draft && workouts.some((w) => sameDay(w.date, new Date()) && countsAsWorkout(w)); // already trained today
   const own = !!program.own; // builds their own workouts: nothing is up next, they pick
-  const upIdx = own ? 0 : store.nextDay % program.days.length, nextIdx = own || done ? upIdx : todayIdx(), picked = nextIdx !== upIdx; // picked: switched for today
+  const upIdx = own ? 0 : store.nextDay % program.days.length, nextIdx = own ? upIdx : todayIdx(), picked = nextIdx !== upIdx; // picked: switched for today
+  const done = !draft && !picked && trainedToday(); // a workout picked after that: they're going again, so show it with Start
   const day = program.days[nextIdx];
   const week = programWeek(program, workouts), away = weeksAway(workouts);
 
@@ -1442,7 +1441,7 @@ function renderToday() {
     program.daysPerWeek !== full ? h('p', { class: 'small muted week-note' }, `Your new ${program.daysPerWeek}-day ${own ? 'goal' : 'plan'} starts counting ${new Date().getDay() === 1 ? 'next Monday' : 'Monday'}.`) : null,
     askMissed ? missedCard(missed) : null,
     warn ? streakCard(risk, pts) : null,
-    own && !draft ? ownToday(program, done, wk.thisWeek >= wk.planned, risk, away) : done ? doneHero(title, day, wk.thisWeek >= wk.planned, risk, () => startWorkout(nextIdx)) : h('div', { class: 'card hero' }, h('img', { src: todayMascot(risk), alt: '' }),
+    own && !draft ? ownToday(program, done, wk.thisWeek >= wk.planned, risk, away) : done ? doneHero(title, day, wk.thisWeek >= wk.planned, risk, () => startWorkout(nextIdx), canSwitch() ? switchSheet : null) : h('div', { class: 'card hero' }, h('img', { src: todayMascot(risk), alt: '' }),
       h('div', { class: 'small muted' }, draft ? ['In progress', sameDay(draft.startedAt, new Date()) ? [' · ', clock(draft.startedAt)] : null] : picked ? `Your pick for today · Day ${nextIdx + 1}` : wk.thisWeek >= wk.planned ? 'Week done. Nice work!' : `Next up · Day ${nextIdx + 1} of ${program.days.length}`),
       heroTitle(titleParts(title)[0]),
       h('p', { class: 'small hero-sub' }, titleParts(title)[1] ? [titleParts(title)[1], h('br')] : null, `${draft && draft.dayIdx == null ? '' : `${estimateMinutes(draft ? program.days[draft.dayIdx] : day)} min · `}${plural((draft ? draft.items : day.items).length, 'exercise')}`),
@@ -1490,13 +1489,14 @@ function showOwnDay(i) {
 }
 
 // Today once you've trained: done, with the next workout as a quiet second choice.
-function doneHero(title, day, weekDone, risk, start) {
+function doneHero(title, day, weekDone, risk, start, change) {
   const [name, focus] = titleParts(title);
   return h('div', { class: 'card hero' }, h('img', { src: todayMascot(risk), alt: '' }),
     h('div', { class: 'small muted' }, weekDone ? 'Week done. Nice work!' : 'Nice work!'),
     h('h1', {}, 'Done for today'),
     h('p', { class: 'small hero-sub' }, h('span', { class: 'muted' }, 'Next up'), h('br'), h('b', {}, name), h('br'), focus ? [focus, h('br')] : null, `${estimateMinutes(day)} min · ${plural(day.items.length, 'exercise')}`),
-    h('button', { class: 'btn small', onclick: start }, 'Start it now'));
+    h('button', { class: 'btn small', onclick: start }, 'Start it now'),
+    change ? h('div', { class: 'row hero-btns' }, h('button', { class: 'btn small grow', onclick: change }, 'Switch workout')) : null);
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -1529,6 +1529,7 @@ function cancelWorkout() {
     h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => close() }, 'Keep going'));
 }
 
+const trainedToday = () => store.workouts.some((w) => sameDay(w.date, new Date()) && countsAsWorkout(w));
 // The workout Today shows: the one switched to for today, else the plan's next one.
 function todayIdx() {
   const p = store.program, pick = store.pick, n = p.days.length;
@@ -1571,7 +1572,7 @@ function switchSheet() {
   const close = openSheet({ closeLabel: 'Close' }, h('h2', {}, 'Switch workout'),
     h('p', { class: 'small muted', style: 'margin:6px 0 14px' }, p.own ? 'Pick the one you want to do now.' : `Tap the one you want to do today. ${dayTitle(days, up)} stays in your plan and comes up next.`),
     days.map((d, i) => (d.items.length ? h('button', { class: 'opt switch-opt', disabled: i === now, onclick: () => switchTo(i, close) },
-      h('span', { class: 'row between' }, h('span', {}, p.own ? null : h('span', { class: 'day-n' }, `Day ${i + 1}`), dayTitle(days, i)), i === now ? h('span', { class: 'small tag' }, draft ? '✓ Doing now' : '✓ Today') : i === up ? h('span', { class: 'small tag' }, 'Next in your plan') : null),
+      h('span', { class: 'row between' }, h('span', {}, p.own ? null : h('span', { class: 'day-n' }, `Day ${i + 1}`), dayTitle(days, i)), i === now ? h('span', { class: 'small tag' }, draft ? '✓ Doing now' : i === up && trainedToday() ? 'Next up' : '✓ Today') : i === up ? h('span', { class: 'small tag' }, 'Next in your plan') : null),
       h('div', { class: 'small muted one-line' }, d.items.map((it) => EX[it.exId].name).join(', '))) : null)));
 }
 
